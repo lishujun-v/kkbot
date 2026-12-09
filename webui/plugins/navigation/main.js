@@ -1,0 +1,90 @@
+import {setupSidebar} from './resizer.js';
+
+export const name = 'navigation';
+export const inject = ['dom'];
+
+export function apply(ctx) {
+  const $ = ctx.get('dom').byId;
+  const workspace = $('conversation').parentElement;
+  const list = $('nav-destinations');
+  const entries = new Map();
+  const listeners = new AbortController();
+  const sidebar = setupSidebar($);
+  let active;
+
+  function routeId() {
+    const id = location.hash.slice(1).split('/', 1)[0];
+    return entries.has(id) ? id : 'home';
+  }
+
+  function renderRoute() {
+    const next = routeId();
+    const changed = active !== next;
+    if (changed) entries.get(active)?.leave?.();
+    active = next;
+    workspace.classList.toggle('has-navigation-page', active !== 'home');
+    for (const [id, entry] of entries) {
+      const current = id === active;
+      if (current) entry.link.setAttribute('aria-current', 'page');
+      else entry.link.removeAttribute('aria-current');
+      if (entry.panel) entry.panel.hidden = !current;
+    }
+    sidebar.setAvailable(active === 'home', entries.get(active)?.link);
+    if (changed) entries.get(active)?.enter?.();
+  }
+
+  function open(id, detail = '') {
+    const url = id === 'home' ? location.pathname + location.search : '#' + id + detail;
+    if (id === 'home' ? location.hash : location.hash !== url) {
+      history.pushState(null, '', url);
+      window.dispatchEvent(new Event('hashchange'));
+    }
+    sidebar.closeDrawer();
+  }
+
+  function register({id, label, icon, panel, order = 100, enter, leave}) {
+    if (entries.has(id)) throw new Error('Duplicate navigation destination: ' + id);
+    const link = document.createElement('a');
+    link.className = 'rail-link';
+    link.href = id === 'home' ? './' : '#' + id;
+    const glyph = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    glyph.classList.add('ui-icon');
+    glyph.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(glyph.namespaceURI, 'use');
+    use.setAttribute('href', '/assets/icons.svg#' + icon);
+    glyph.append(use);
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    link.append(glyph, caption);
+    link.onclick = event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open(id);
+      panel?.focus({preventScroll: true});
+    };
+    const successor = [...list.children].find(item => Number(item.dataset.order) > order);
+    link.dataset.order = order;
+    list.insertBefore(link, successor ?? null);
+    if (panel) {
+      panel.classList.add('navigation-page');
+      panel.tabIndex = -1;
+      workspace.append(panel);
+    }
+    entries.set(id, {link, panel, enter, leave});
+    renderRoute();
+    return () => {
+      if (active === id) open('home');
+      link.remove();
+      panel?.remove();
+      entries.delete(id);
+    };
+  }
+
+  window.addEventListener('hashchange', renderRoute, {signal: listeners.signal});
+  document.addEventListener('click', event => {
+    if (event.target.closest('#new-chat, #chat-history .history-item, [data-open-chat]')) open('home');
+  }, {capture: true, signal: listeners.signal});
+  ctx.onDispose(register({id: 'home', label: '首页', icon: 'house', order: 0}));
+  ctx.onDispose(() => { listeners.abort(); sidebar.dispose(); });
+  ctx.provide('navigation.ui', {register, open});
+}

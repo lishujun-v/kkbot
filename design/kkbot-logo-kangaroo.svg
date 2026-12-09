@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">kkbot · 小袋鼠</title>
+  <rect width="64" height="64" rx="16" fill="#302651"/>
+  <path d="M 24 35 C 33 37 34 49 42 49 C 47 49 50 46 51 42" fill="none" stroke="#DDF482" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 19 29 L 19 49 M 19 37 L 33 23 M 34 22 L 28 13 M 38 22 L 39 11" fill="none" stroke="#FBF6EB" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 29 27 C 29 21 33 18 38 19 C 42 19 44 23 47 24 C 49 25 49 28 46 29 L 37 30 L 31 33 Z" fill="#FBF6EB"/>
+  <circle cx="39" cy="24" r="1.8" fill="#302651"/>
+</svg>

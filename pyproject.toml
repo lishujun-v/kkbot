@@ -1,0 +1,35 @@
+[project]
+name = "kkbot"
+version = "0.1.0"
+description = "A lightweight plugin-based personal agent"
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.9,<4",
+    "jsonschema>=4.18,<5",
+    "packaging>=23",
+    "PyYAML>=6,<7",
+    "tomli>=2; python_version < '3.11'",
+]
+
+[dependency-groups]
+browser-test = ["playwright>=1.49,<2"]
+
+[project.scripts]
+kkbot = "kkbot.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["kkbot*", "data.skills", "data.skills.*"]
+
+[tool.setuptools.package-data]
+kkbot = ["plugins.yaml"]
+"*" = ["config.yaml"]
+"kkbot.plugins.agent.context.prompt" = ["config.yaml", "system_prompt.md", "delivery.md", "tool_planning.md", "self_knowledge.md"]
+"kkbot.plugins.agent.code_workflows" = ["config.yaml", "catalog.yaml", "playbooks/*.md", "PSTACK-LICENSE.txt"]
+"kkbot.plugins.agent.task_modes" = ["config.yaml", "*.md"]
+"data.skills" = ["**/*"]
+"kkbot.plugins.discussion" = ["config.yaml", "participant.md", "judge.md", "roles.md"]
+"kkbot.plugins.sessions.commands" = ["config.yaml", "summary.md"]

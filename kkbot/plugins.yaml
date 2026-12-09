@@ -1,0 +1,29 @@
+# Application Runtime only. Task and Web Server plugins are declared in their composition modules.
+plugins:
+  plugin-manager:
+    enabled: true
+    entry: kkbot.plugins.plugin_manager.main:PluginManagerPlugin
+  inspection:
+    enabled: true
+    entry: kkbot.plugins.observability.inspection.main:InspectionPlugin
+  settings:
+    enabled: true
+    entry: kkbot.plugins.settings.main:SettingsPlugin
+  model:
+    enabled: true
+    entry: kkbot.plugins.model.main:ModelServicePlugin
+  discussion:
+    enabled: true
+    entry: kkbot.plugins.discussion.main:DiscussionPlugin
+  agent:
+    enabled: true
+    entry: kkbot.plugins.agent.main:AgentPlugin
+  server:
+    enabled: true
+    entry: kkbot.plugins.server.main:ServerPlugin
+  session:
+    enabled: true
+    entry: kkbot.plugins.sessions.session.main:SessionPlugin
+  tool-catalog:
+    enabled: false
+    entry: kkbot.plugins.agent.tools.catalog.main:CatalogPlugin

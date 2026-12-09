@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">kkbot</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#403678"/>
+      <stop offset="1" stop-color="#241C47"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#tile)"/>
+  <rect x=".5" y=".5" width="63" height="63" rx="15.5" fill="none" stroke="#FFFFFF" stroke-opacity=".23"/>
+  <path d="M19 17v30M19 34l20-17" fill="none" stroke="#F7F3FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m30 33 14 14" fill="none" stroke="#E6FA91" stroke-width="7" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,227 @@
+#settings-dialog:has(.model-settings:not([hidden])) {
+  width: min(1020px, calc(100% - 32px));
+}
+
+.settings-content:has(.model-settings:not([hidden])) {
+  padding: clamp(20px, 4vw, 36px);
+}
+
+.model-settings {
+  --model-divider: #d9d9d9;
+  --model-hover: #f3f3f3;
+  --model-selected: #d8d8d8;
+  --model-muted: #626262;
+  container: model-settings / inline-size;
+}
+
+[data-theme=dark] .model-settings {
+  --model-divider: #484848;
+  --model-hover: #3b3b3b;
+  --model-selected: #444;
+  --model-muted: #bcbcbc;
+}
+
+.model-settings [hidden] {
+  display: none;
+}
+
+.model-settings .settings-page-head {
+  padding-bottom: 18px;
+}
+
+.model-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(150px, 28%) minmax(0, 1fr);
+}
+
+.model-provider-pane {
+  min-width: 0;
+  padding: 18px 16px 0 0;
+  border-inline-end: 1px solid var(--model-divider);
+}
+
+.model-detail-pane {
+  min-width: 0;
+  padding: 18px 0 0 22px;
+}
+
+.model-settings .settings-list-head {
+  min-height: 36px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+
+.model-settings .settings-list-head h2,
+.model-settings-form h3 {
+  color: inherit;
+}
+
+.model-provider-pane .settings-list-head {
+  min-height: 44px;
+}
+
+.model-detail-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-detail-heading p:empty {
+  display: none;
+}
+
+.model-provider-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.model-provider-option {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.model-provider-option strong,
+.model-settings .model-list-info strong {
+  font-size: 14px;
+}
+
+.model-provider-option small {
+  color: var(--model-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-provider-option:hover {
+  background: var(--model-hover);
+}
+
+.model-provider-option[aria-pressed=true] {
+  background: var(--model-selected);
+  border-color: var(--model-divider);
+}
+
+.model-settings .settings-save {
+  width: auto;
+  min-width: 0;
+  flex: none;
+}
+
+.model-settings .settings-secondary:disabled,
+.model-settings .settings-save:disabled {
+  opacity: .55;
+}
+
+.model-settings .model-settings-form {
+  max-width: none;
+  margin: 14px 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--model-divider);
+}
+
+.model-settings-form h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.model-settings-form label {
+  display: block;
+}
+
+.model-settings-form :is(input, select) {
+  min-width: 0;
+}
+
+.model-parameter-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+
+.model-settings .model-list {
+  margin-top: 0;
+}
+
+.model-settings .model-list-row {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.model-settings .model-list-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  max-width: 100%;
+}
+
+.model-default-label {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--model-selected);
+  white-space: nowrap;
+}
+
+.model-settings .model-list-actions {
+  justify-content: flex-start;
+}
+
+.model-settings-empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--model-muted);
+  font-size: 13px;
+}
+
+#settings-dialog .model-settings .model-message {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+@container model-settings (min-width: 640px) {
+  .model-settings .model-list-row {
+    align-items: center;
+    flex-direction: row;
+  }
+
+  .model-settings .model-list-actions {
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+}
+
+@container model-settings (max-width: 479px) {
+  .model-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .model-provider-pane {
+    padding: 14px 0;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--model-divider);
+  }
+
+  .model-provider-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  }
+
+  .model-detail-pane {
+    padding: 14px 0 0;
+  }
+}
+
+@container model-settings (max-width: 300px) {
+  .model-parameter-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

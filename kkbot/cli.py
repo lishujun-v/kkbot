@@ -1,0 +1,56 @@
+"""Command-line lifecycle for the local application."""
+import argparse
+import asyncio
+import logging
+import subprocess
+from .plugins.plugin_manager.packages import install
+from .cordis import Runtime
+from .plugins.loader import load_plugin_registry, mount_plugins
+from .plugins.settings.paths import initialize
+
+
+async def start(port):
+    runtime = Runtime()
+    try:
+        paths = initialize()
+        await mount_plugins(runtime, load_plugin_registry(paths.plugins))
+        await runtime.get_service('server')(port)
+    finally:
+        await runtime.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='kkbot')
+    sub = parser.add_subparsers(dest='command', required=True)
+    start_parser = sub.add_parser('start', help='Start the local agent server and Web UI')
+    start_parser.add_argument('--port', type=int, default=8765)
+    plugins = sub.add_parser('plugin').add_subparsers(dest='action', required=True)
+    add = plugins.add_parser('add', help='Install skills from a Claude plugin marketplace')
+    add.add_argument('source', help='GitHub owner/repo or local marketplace directory')
+    add.add_argument('--plugin', help='Plugin name when the marketplace contains multiple plugins')
+    apps = sub.add_parser('app').add_subparsers(dest='action', required=True)
+    validate = apps.add_parser('validate', help='Validate a local KKApps package')
+    validate.add_argument('directory', help='Directory containing app.yaml')
+    args = parser.parse_args()
+    if args.command == 'app':
+        from pathlib import Path
+        from .plugins.kkapps.catalog import validate_app
+        try:
+            app = validate_app(Path(args.directory).expanduser())
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f'应用验证失败：{exc}\n')
+        print(f'清单验证通过：{app.name} ({app.id}, {app.version})')
+        return
+    if args.command == 'plugin':
+        try:
+            target = install(initialize().root / 'plugins', args.source, args.plugin)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            parser.exit(1, f'插件安装失败：{exc}\n')
+        print(f'已安装并启用 {target.name}，位置 {target}')
+        return
+    if args.command == 'start':
+        logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+        try:
+            asyncio.run(start(args.port))
+        except KeyboardInterrupt:
+            print('\nkkbot 已停止。')

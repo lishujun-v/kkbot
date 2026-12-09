@@ -1,0 +1,119 @@
+.kkapps-page { position: relative; }
+.kkapps-heading-start { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kkapps-heading-start h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kkapps-heading-start button { flex: none; }
+.kkapps-heading-start button[hidden] { display: none; }
+.kkapps-content { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; }
+.kkapps-status { margin: 14px 0 0; color: var(--chat-muted); }
+.kkapps-status:empty { display: none; }
+.kkapps-grid {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(12px, 2.6vw, 28px);
+  width: min(100%, 720px);
+  margin: auto;
+  padding: 24px 4px;
+  box-sizing: border-box;
+}
+.kkapps-app-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  color: inherit;
+  transition: background-color .16s ease;
+}
+.kkapps-app-icon:is(:hover, :focus-visible) { background: var(--app-hover); }
+.kkapps-app-mark {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--app-hover);
+  transition: transform .16s ease;
+}
+.kkapps-app-icon:is(:hover, :focus-visible) .kkapps-app-mark { transform: translateY(-2px); }
+.kkapps-app-mark img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.kkapps-app-tooltip {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(248px, calc(100% - 16px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(var(--app-panel-rgb));
+  color: var(--app-text);
+  box-shadow: 0 4px 20px rgb(0 0 0 / .2);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.kkapps-app-tooltip p { margin: 4px 0 0; }
+.kkapps-app-tooltip small { display: block; margin-top: 3px; color: var(--app-muted); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .kkapps-app-icon, .kkapps-app-mark { transition: none; }
+  .kkapps-app-icon:is(:hover, :focus-visible) .kkapps-app-mark { transform: none; }
+}
+.kkapps-empty { display: grid; justify-items: center; align-content: center; min-height: 200px; gap: 8px; }
+.kkapps-empty h2 { font-size: 16px; margin: 0; }
+.kkapps-empty p { font-size: 13px; color: var(--chat-muted); margin: 0; text-align: center; }
+.kkapps-issues { margin: 16px 0; font-size: 13px; color: var(--chat-muted); overflow-wrap: anywhere; }
+.kkapps-issues summary { cursor: pointer; }
+.kkapps-frame { flex: 1; width: 100%; min-height: 0; margin: 14px 0; border: 1px solid var(--page-edge); border-radius: 12px; background: var(--surface); }
+.artifact-app-preview { display: flex; justify-content: center; padding: 0; }
+.artifact-app-preview[hidden] { display: none; }
+.kkapps-preview-stage { position: relative; width: 100%; height: 100%; overflow: hidden; container-type: size; }
+.kkapps-preview-stage:has(.kkapps-frame-mobile) { max-width: 390px; max-height: 844px; }
+.kkapps-preview-stage .kkapps-frame { display: block; height: 100%; margin: 0; border: 0; border-radius: 0; }
+.kkapps-preview-pointer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  width: 22px;
+  height: 26px;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(.16, 1, .3, 1);
+}
+.kkapps-preview-pointer svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: -2px;
+  fill: #163b56;
+  stroke: white;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 3px #0006);
+  transform-origin: 2px 2px;
+  transition: transform 70ms ease-out;
+}
+.kkapps-preview-pointer[data-phase="press"] svg { transform: scale(.8); }
+.kkapps-preview-pointer[data-phase="click"]::before {
+  content: '';
+  position: absolute;
+  inset: -11px auto auto -11px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #40bce8;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #163b56;
+  animation: kkapps-preview-click 180ms ease-out both;
+}
+@keyframes kkapps-preview-click {
+  from { opacity: 1; transform: scale(.65); }
+  to { opacity: 0; transform: scale(1.25); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kkapps-preview-pointer, .kkapps-preview-pointer svg { transition: none; }
+  .kkapps-preview-pointer[data-phase="press"] svg { transform: none; fill: #16779f; }
+  .kkapps-preview-pointer[data-phase="click"]::before { animation: none; }
+}

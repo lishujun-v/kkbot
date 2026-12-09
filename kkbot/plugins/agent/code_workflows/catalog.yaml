@@ -1,0 +1,112 @@
+version: 2
+playbooks:
+  investigation:
+    title: 只读排查
+    when: 解释现象、追踪调用链或核对历史行为
+    summary: 从实际入口和运行配置追到执行路径，核对关键假设并标注证据。
+    skills:
+      - code:root-cause
+      - code:blast-radius
+  bug-fix:
+    title: 修 Bug
+    when: 修复已发生的缺陷或回归
+    summary: 先用原入口复现并定位根因，最小修复后重跑触发场景和相关回归。
+    skills:
+      - code:root-cause
+      - code:tdd-regression
+      - code:same-surface-verification
+  feature:
+    title: 加功能
+    when: 引入新的用户行为、接口或状态
+    summary: 定义可验收行为和数据所有权，从正常入口实现并核对新增、原有和失败路径。
+    skills:
+      - code:architecture
+      - code:contract-compatibility
+      - code:same-surface-verification
+      - code:idempotent-operations
+  refactoring:
+    title: 重构
+    when: 改善结构或迁移实现且保持外部行为
+    summary: 固定行为基线，分步迁移真实调用者并在原入口核对等价性。
+    skills:
+      - code:blast-radius
+      - code:small-diff
+      - code:contract-compatibility
+  performance:
+    title: 性能问题
+    when: 定位并修复延迟、内存、吞吐或成本问题
+    summary: 冻结真实工作负载和基线，定位瓶颈，修复后用相同负载与正确性检查复测。
+    skills:
+      - code:benchmark-discipline
+      - code:root-cause
+  hillclimb:
+    title: 逐轮优化
+    when: 在可重复指标上连续试验并保留收益
+    summary: 固定基准和正确性下限，每轮单一假设，按重复测量结果保留或回退。
+    skills:
+      - code:benchmark-discipline
+      - code:decision-evidence
+  runtime-forensics:
+    title: 运行时取证
+    when: 运行中卡死、崩溃、启动失败或环境与源码不一致
+    summary: 固定实际进程和构建，关联时间线、阶段和最早异常。
+    skills:
+      - code:root-cause
+      - code:same-surface-verification
+  trace-forensics:
+    title: 轨迹与剖析取证
+    when: 已有调用轨迹、性能剖析、堆快照或大量结构化日志
+    summary: 先把原始证据变成可查询的记录，再按时间、调用或关联 ID 验证结论。
+    skills:
+      - code:root-cause
+      - code:benchmark-discipline
+  prototype:
+    title: 最小原型
+    when: 设计存在可用实验解决的分岔，或用户要求先做原型
+    summary: 给明确问题建隔离实验，在目标入口观察并给出取舍。
+    skills:
+      - code:decision-evidence
+      - code:same-surface-verification
+  visual-parity:
+    title: 界面视觉对齐
+    when: 按设计稿实现、重构 UI 并保持外观或修复视觉回归
+    summary: 固定基线和页面状态，在同一环境逐个对照视觉差异与交互。
+    skills:
+      - code:same-surface-verification
+      - code:verification-harness
+  eval:
+    title: 对照评估
+    when: 比较提示词、Skill、模型策略或工具路由效果
+    summary: 固定样本、对照组和验收判据，验证实际行为覆盖及成本。
+    skills:
+      - code:task-evaluation
+  multi-phase-plan:
+    title: 多阶段迁移与交付
+    when: 跨模块迁移、任务有多个依赖阶段或需分步验收
+    summary: 分解成有依赖、能单独验证的步骤，记录产物并从失败处续跑。
+    skills:
+      - code:architecture
+      - code:isolated-concurrency
+      - code:session-pickup
+  authoring-a-skill:
+    title: 编写或改造 Skill
+    when: 添加、移植或升级 agent 的 Skill
+    summary: 明确触发条件、独立加载正文、验证引用和实际执行入口。
+    skills:
+      - code:skill-authoring
+      - code:task-evaluation
+  session-pickup:
+    title: 恢复中断任务
+    when: 继续被取消或失败的代码任务，需要判定剩余步骤
+    summary: 对照会话、工作区和真实产物恢复，保持已验证成果。
+    skills:
+      - code:session-pickup
+      - code:idempotent-operations
+  delivery-review:
+    title: 代码评审与交付
+    when: 审查改动影响、准备交付说明或检查 PR 是否可提交
+    summary: 核对真实 diff、间接调用者和验收证据，说明交付条件。
+    skills:
+      - code:blast-radius
+      - code:delivery-review
+      - code:technical-writing

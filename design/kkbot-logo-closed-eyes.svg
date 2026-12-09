@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="KkBot">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FFF2A9"/>
+      <stop offset=".48" stop-color="#FFD288"/>
+      <stop offset="1" stop-color="#FFA3AD"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="66" fill="url(#tile)"/>
+  <g fill="none" stroke="#482442" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 89 Q76 112 111 87 M145 87 Q180 112 214 89" stroke-width="14"/>
+    <path d="M55 124 Q67 120 76 101 Q86 117 97 122
+             M159 122 Q170 117 180 101 Q189 120 201 124" stroke-width="11"/>
+    <path d="M91 152 C108 185 148 185 165 152" stroke-width="14"/>
+  </g>
+  <g fill="#EF7188">
+    <ellipse cx="57" cy="150" rx="15" ry="8"/>
+    <ellipse cx="199" cy="150" rx="15" ry="8"/>
+  </g>
+</svg>
