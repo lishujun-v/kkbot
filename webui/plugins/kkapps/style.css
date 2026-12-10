@@ -3,7 +3,7 @@
 .kkapps-heading-start h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kkapps-heading-start button { flex: none; }
 .kkapps-heading-start button[hidden] { display: none; }
-.kkapps-content { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; }
+.kkapps-content { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; container-type: inline-size; }
 .kkapps-status { margin: 14px 0 0; color: var(--chat-muted); }
 .kkapps-status:empty { display: none; }
 .kkapps-grid {
@@ -11,35 +11,49 @@
   flex: none;
   flex-wrap: wrap;
   justify-content: center;
-  gap: clamp(12px, 2.6vw, 28px);
-  width: min(100%, 720px);
+  align-items: flex-start;
+  gap: clamp(10px, 2cqi, 24px);
+  width: min(100%, 1040px);
   margin: auto;
   padding: 24px 4px;
   box-sizing: border-box;
 }
-.kkapps-app-icon {
+.kkapps-app-tile {
   display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  width: min(100%, clamp(112px, 23cqi, 128px));
+  box-sizing: border-box;
+  padding: 10px 8px;
   border-radius: 16px;
   color: inherit;
+  text-decoration: none;
   transition: background-color .16s ease;
 }
-.kkapps-app-icon:is(:hover, :focus-visible) { background: var(--app-hover); }
+.kkapps-app-tile:is(:hover, :focus-visible) { background: var(--app-hover); }
 .kkapps-app-mark {
   display: grid;
   place-items: center;
   position: relative;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
+  width: min(100%, clamp(72px, 17cqi, 96px));
+  aspect-ratio: 1;
+  border-radius: 16px;
   overflow: hidden;
   background: var(--app-hover);
   transition: transform .16s ease;
 }
-.kkapps-app-icon:is(:hover, :focus-visible) .kkapps-app-mark { transform: translateY(-2px); }
+.kkapps-app-tile:is(:hover, :focus-visible) .kkapps-app-mark { transform: translateY(-2px); }
 .kkapps-app-mark img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.kkapps-app-mark .ui-icon { width: 44%; height: 44%; }
+.kkapps-app-name {
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .kkapps-app-tooltip {
   position: absolute;
   z-index: 2;
@@ -60,8 +74,8 @@
 .kkapps-app-tooltip p { margin: 4px 0 0; }
 .kkapps-app-tooltip small { display: block; margin-top: 3px; color: var(--app-muted); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
-  .kkapps-app-icon, .kkapps-app-mark { transition: none; }
-  .kkapps-app-icon:is(:hover, :focus-visible) .kkapps-app-mark { transform: none; }
+  .kkapps-app-tile, .kkapps-app-mark { transition: none; }
+  .kkapps-app-tile:is(:hover, :focus-visible) .kkapps-app-mark { transform: none; }
 }
 .kkapps-empty { display: grid; justify-items: center; align-content: center; min-height: 200px; gap: 8px; }
 .kkapps-empty h2 { font-size: 16px; margin: 0; }

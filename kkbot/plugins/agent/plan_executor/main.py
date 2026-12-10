@@ -177,10 +177,10 @@ class PlanExecutorPlugin(BuiltinPlugin):
                     lambda: model.stream(messages, [], lambda kind, text: emit({'type': 'model_delta', 'kind': kind, 'content': text, 'iteration': iteration})), emit)
             else:
                 response = await request_with_retry(lambda: model.complete(messages, []), emit)
+            if emit and isinstance(response, dict):
+                emit(usage_event(response.get('_usage'), model, iteration))
             if not isinstance(response, dict) or response.get('tool_calls') or not isinstance(response.get('content'), str) or not response['content'].strip():
                 return Result(set={'status': 'failed', 'stop_reason': '计划执行完成，但最终回复生成失败'})
-            if emit:
-                emit(usage_event(response.get('_usage'), model, iteration))
             state['messages'].append({'role': 'assistant', 'content': response['content']})
             event('plan_status', status='completed')
             return Result(set={'status': 'completed', 'stop_reason': None, 'final_answer': response['content']})

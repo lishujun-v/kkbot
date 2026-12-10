@@ -4,6 +4,7 @@ import logging
 from copy import deepcopy
 
 from ...base import BuiltinPlugin
+from ...model.nodes import usage_event
 from ..environment import ENVIRONMENT, execution_mode, selected_model
 
 log = logging.getLogger(__name__)
@@ -54,6 +55,8 @@ async def compact_history(messages, tools, model, emit=None, *, budget=None):
             evidence = evidence[:keep] + '\n[Middle omitted for summary input.]\n' + evidence[-keep:]
             summary_request[-1]['content'] = evidence
         response = await model.complete(summary_request, [])
+        if emit and isinstance(response, dict):
+            emit({**usage_event(response.get('_usage'), model, None), 'scope': 'context_compaction'})
         summary = response.get('content') if isinstance(response, dict) else None
         if not isinstance(summary, str) or not summary.strip() or response.get('tool_calls'):
             raise ValueError('模型未返回有效的上下文摘要')

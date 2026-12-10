@@ -16,7 +16,8 @@ class Model:
         self.calls += 1
         if self.fail:
             raise RuntimeError('offline')
-        return {'role': 'assistant', 'content': '用户希望继续开发项目。'}
+        return {'role': 'assistant', 'content': '用户希望继续开发项目。',
+                '_usage': {'prompt_tokens': 100, 'completion_tokens': 20}}
 
 
 class AutoCompactTests(unittest.IsolatedAsyncioTestCase):
@@ -33,7 +34,10 @@ class AutoCompactTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(model.calls, 1)
         self.assertEqual(result[-3:], messages[-3:])
         self.assertIn('用户希望继续', result[1]['content'])
-        self.assertEqual(events[0]['type'], 'context_compacted')
+        usage, compacted = events
+        self.assertEqual((usage['type'], usage['scope'], usage['total_tokens']),
+                         ('model_usage', 'context_compaction', 120))
+        self.assertEqual(compacted['type'], 'context_compacted')
         self.assertEqual(len(messages), 6)
         small_model = Model()
         await compact_history(messages[:1] + messages[-3:], [], small_model)
@@ -53,7 +57,8 @@ class AutoCompactTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result[0], current)
         self.assertEqual(result[-3:], latest)
         self.assertIn('用户希望继续', result[1]['content'])
-        self.assertNotIn('history', events[0])
+        self.assertEqual(events[-1]['type'], 'context_compacted')
+        self.assertNotIn('history', events[-1])
         self.assertEqual(await compact_history(result, [], model, events.append, budget=1600), result)
         self.assertEqual(model.calls, 1)
 

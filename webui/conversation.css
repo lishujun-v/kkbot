@@ -370,21 +370,74 @@
 }
 .confirmation-actions button[type=submit]:hover:not(:disabled) { background: var(--confirmation-button-hover); }
 .confirmation-actions button:disabled { opacity: .65; cursor: default; }
-.composer-meta {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 12px;
-  margin: 0 auto 5px;
-  padding-inline: 4px;
+.composer-meta, .turn-metrics {
   color: var(--chat-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.composer-meta {
+  flex: none;
+  margin: 0 auto 5px;
+  padding-inline: 4px;
+  text-align: end;
+}
 .composer-meta[hidden] { display: none; }
-.composer-meta .model-usage { margin-inline-start: auto; text-align: right; }
-.task-duration { white-space: nowrap; }
+.context-usage {
+  display: inline-grid;
+  inline-size: min(100%, 208px);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--chat-line);
+  border-radius: 99px;
+  background: var(--chat-hover);
+  color: var(--chat-text);
+  text-align: center;
+}
+.context-usage::before, .context-usage > span { grid-area: 1 / 1; }
+.context-usage::before {
+  content: "";
+  inline-size: var(--context-used, 0%);
+  background: color-mix(in srgb, var(--chat-focus) 24%, transparent);
+}
+.context-usage > span { position: relative; padding: 3px 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .context-usage::before { transition: inline-size 180ms ease-out; }
+}
+@media (forced-colors: active) {
+  .context-usage::before { border-inline-end: 2px solid CanvasText; }
+}
+.turn-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.turn-metrics:only-child { margin-top: 0; }
+.turn-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.turn-copy {
+  display: grid;
+  place-items: center;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.turn-copy .ui-icon { width: 15px; height: 15px; }
+.turn-copy:hover { background: var(--chat-hover); color: var(--chat-text); }
+.turn-copy:focus-visible { outline: 2px solid var(--chat-focus); outline-offset: 1px; }
+.turn-copy + .turn-duration {
+  border-inline-start: 1px solid var(--chat-line);
+  padding-inline-start: 8px;
+}
 .workspace #composer {
   flex: none;
   margin: 0 auto clamp(16px, 3.6vh, 38px);

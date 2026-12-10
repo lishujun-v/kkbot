@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {apply} from '../../webui/plugins/chat/main.js';
 
 class Element {
-  constructor() { this.selectors=new Map(); this.children=[]; this.hidden=false; this.value=''; this.className=''; this.textContent=''; this.style={}; this.scrollHeight=42; this.options=[];this.selectedOptions=[];this.dataset={}; }
+  constructor() { this.selectors=new Map(); this.children=[]; this.hidden=false; this.value=''; this.className=''; this.textContent=''; this.style={setProperty(name,value){this[name]=value;}}; this.scrollHeight=42; this.options=[];this.selectedOptions=[];this.dataset={}; this.attributes=new Map(); }
   after(node) { inserted.push(node); }
   before(...nodes) {
     inserted.push(...nodes);
@@ -25,9 +25,9 @@ class Element {
     this.children=[];
     this.append(...nodes);
   }
-  setAttribute() {}
-  removeAttribute() {}
-  getAttribute() { return ''; }
+  setAttribute(name,value) { this.attributes.set(name,String(value)); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
   cloneNode() { return new Element(); }
   addEventListener(type, callback) {
     (this.listeners ??= new Map());
@@ -60,7 +60,7 @@ globalThis.fetch=async()=>({ok:true,json:async()=>({workspace:'/workspace',direc
 globalThis.WebSocket=class { static OPEN=1; constructor(){this.readyState=0;globalThis.testSocket=this;} send(data){this.sent=JSON.parse(data);} };
 globalThis.requestAnimationFrame=callback=>callback();
 const revealedDiffs=[];
-const services={dom:{byId:get,escapeHTML:s=>String(s)},flow:{hide(){},start(){},event(){}},models:{load:async()=>{}},preferences:{getSendKey:()=> 'enter'},sessions:{list:async()=>[]},projects:{list:async()=>[]},'message.renderer':{render:()=>''},trajectory:{open(){}},'task.artifacts':{attach:()=>({update(){}})},workbench:{attach:()=>({setWorkdir(){},close(){},updateChanges(session,id){if(id)revealedDiffs.push([session.id,id]);}})}};
+const services={dom:{byId:get,escapeHTML:s=>String(s)},flow:{hide(){},start(){},event(){}},models:{load:async()=>{}},preferences:{getSendKey:()=> 'enter'},sessions:{list:async()=>[]},projects:{list:async()=>[]},'message.renderer':{render:()=>''},trajectory:{open(){}},'task.artifacts':{attach:()=>({update(){},renderDelivery(){}})},workbench:{attach:()=>({setWorkdir(){},close(){},updateChanges(session,id){if(id)revealedDiffs.push([session.id,id]);}})}};
 services['kkapps.preview']={attach:()=>({dispose(){},cancelRun(){}})};
 services['plan.view']={attach:()=>({update(){}})};
 let selectedEffort='high';
@@ -95,43 +95,65 @@ assert.equal(socket.sent.task_mode,'code','a submitted task keeps its selected t
 assert.ok(!Object.hasOwn(socket.sent,'agent_mode'),'the Agent chooses its execution strategy');
 const emit=(event,runId=socket.sent.run_id)=>socket.onmessage({data:JSON.stringify({...event,run_id:runId})});
 const meta=inserted.find(node=>node.className==='composer-meta');
+const conversation=get('conversation');
+const assistantMessage=()=>conversation.children[0].children.at(-1);
+const reply=()=>assistantMessage().querySelector('.reply-content');
+const metrics=()=>reply().children.at(-1);
+const duration=()=>metrics().children[0].children.at(-1);
+const tokens=()=>metrics().children.at(-1);
 assert.equal(meta.hidden,true,'time spent queued is not counted');
 emit({type:'started',timestamp:'2026-12-01T00:00:00Z'});
-assert.match(meta.children[0].textContent,/^任务耗时 0\./);
+assert.equal(metrics().className,'turn-metrics');
+assert.match(duration().textContent,/^任务耗时 0\./);
+assert.equal(meta.hidden,true);
 emit({type:'model_retry'});
 assert.equal(get('conversation').children.at(-1).children[1].textContent,'模型请求失败，正在重试…');
 emit({type:'model_delta',iteration:1,kind:'content',content:'继续处理',timestamp:'2026-12-01T00:00:01Z'});
 assert.ok(timer,'a pause after streamed text schedules the waiting indicator');
 timer();
-const conversation=get('conversation');
-const assistantMessage=()=>conversation.children[0].children.at(-1);
 assert.doesNotMatch(assistantMessage().innerHTML,/assistant-header|bot-avatar|kkbot/);
-const reply=()=>assistantMessage().querySelector('.reply-content');
 const body=reply();
 const status=conversation.children.at(-1);
 const statusMoves=status.removals;
 assert.equal(status.className,'conversation-status is-processing');
 assert.equal(status.children[0].className,'conversation-status-icon');
 assert.equal(status.children[1].textContent,'正在处理任务…');
-assert.equal(body.children.at(-1).className,'run-process');
-assert.equal(body.children.at(-1).children[1].children[0].textContent,'模型仍在生成，请稍候…');
+assert.equal(body.children.at(-2).className,'run-process');
+assert.equal(body.children.at(-2).children[1].children[0].textContent,'模型仍在生成，请稍候…');
+assert.deepEqual(metrics().children[0].children.map(node=>node.className),['turn-duration']);
 emit({type:'model_delta',iteration:1,kind:'tool_call',content:''});
 const updated=reply();
-assert.equal(updated.children.at(-1).className,'final-answer','partial calls are not shown as running tools');
+assert.equal(updated.children.at(-2).className,'final-answer','partial calls are not shown as running tools');
+const emitUsage=(input_tokens,output_tokens,total_tokens)=>emit({
+  type:'model_usage',input_tokens,output_tokens,total_tokens,context_window:256000,
+});
+emitUsage(9800,200,10000);
+assert.equal(tokens().textContent,'↓ 9.8K • ↑ 200 • Σ 10K');
+const contextMeter=meta.children[0];
+assert.equal(contextMeter.children[0].textContent,'ctx 9.8K / 256K · 3.83%');
+assert.equal(contextMeter.getAttribute('role'),'meter');
+assert.equal(contextMeter.getAttribute('aria-valuenow'),'3.83');
+assert.equal(contextMeter.style['--context-used'],'3.83%');
 emit({type:'tool_start',tool:'bash',call_id:'call-1',arguments:'{}',timestamp:'2026-12-01T00:00:02Z'});
 const executing=reply();
-assert.equal(executing.children.at(-1).className,'run-process','a complete tool call appears immediately on execution');
+assert.equal(executing.children.at(-2).className,'run-process','a complete tool call appears immediately on execution');
 assert.equal(conversation.children.at(-1),status);
 assert.equal(status.removals,statusMoves,'stream updates never detach the processing indicator');
-const activeDuration=executing.children.at(-1).children[0].children.at(-1);
+const activeDuration=executing.children.at(-2).children[0].children.at(-1);
 clock=900;tick();
 assert.equal(activeDuration.textContent,'耗时 0.9 秒','process duration advances even without frames');
-assert.equal(meta.children[0].textContent,'任务耗时 2.9 秒');
+assert.equal(duration().textContent,'任务耗时 2.9 秒');
 emit({type:'tool_result',tool:'bash',call_id:'call-1',content:{exit_code:0},timestamp:'2026-12-01T00:00:04Z'});
 emit({type:'workspace_files',diffs:true,files:[{path:'file.py'}]});
 assert.deepEqual(revealedDiffs,[[socket.sent.session_id,socket.sent.run_id]]);
+emitUsage(10700,300,11000);
+assert.equal(tokens().textContent,'↓ 20.5K • ↑ 500 • Σ 21K');
 emit({type:'cancelled',timestamp:'2026-12-01T00:00:06Z'});
-assert.equal(meta.children[0].textContent,'任务耗时 6.0 秒');
+assert.equal(tokens().textContent,'↓ 20.5K • ↑ 500 • Σ 21K');
+assert.equal(duration().textContent,'任务耗时 6.0 秒');
+assert.deepEqual(metrics().children[0].children.map(node=>node.className),['turn-duration']);
+assert.equal(contextMeter.children[0].textContent,'ctx 10.7K / 256K · 4.18%');
+assert.equal(contextMeter.style['--context-used'],'4.18%');
 assert.equal(status.className,'conversation-status','the spinner stops when the task ends');
 assert.equal(tick,null,'the duration interval stops when the task ends');
 const finalBox=reply().children.find(node=>node.className==='run-process');
@@ -195,6 +217,26 @@ emit({type:'cancelled'},b.run_id);
 emit({type:'response',content:'finished follow-up'},followup.run_id);
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(row(a.session_id).children.some(node=>node.className==='history-running'),false);
+
+await row(a.session_id).children[0].onclick();
+const finalReply='## 最终回复\n\n完整内容';
+submit('test copy');
+emit({type:'started'});
+emit({type:'model_delta',kind:'content',iteration:1,content:'中间内容'});
+assert.deepEqual(metrics().children[0].children.map(node=>node.className),['turn-duration']);
+emit({type:'response',content:finalReply});
+assert.deepEqual(metrics().children.map(node=>node.className),['turn-summary','turn-token-usage']);
+assert.deepEqual(metrics().children[0].children.map(node=>node.className),['turn-copy','turn-duration']);
+const clipboard=[];
+Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>clipboard.push(text)}});
+const copy=metrics().children[0].children[0];
+assert.match(copy.innerHTML,/icons\.svg#copy/);
+assert.equal(copy.getAttribute('aria-label'),'复制最终回复');
+await copy.onclick();
+assert.deepEqual(clipboard,[finalReply]);
+assert.match(copy.innerHTML,/icons\.svg#check/);
+assert.equal(copy.getAttribute('aria-label'),'已复制');
+delete navigator.clipboard;
 
 const storedId='chat-before-refresh';
 globalThis.sessionStorage={getItem:()=>storedId,setItem(){},removeItem(){}};

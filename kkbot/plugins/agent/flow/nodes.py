@@ -2,6 +2,7 @@
 import logging
 import time
 from ....contracts import Result
+from ...model.nodes import usage_event
 from ..environment import selected_model
 
 def create_nodes(config, initial_model, prepare=lambda messages, tools: messages, task_guidance='', extra_guidance=None):
@@ -67,6 +68,8 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
                     {'type': 'model_delta', 'kind': kind, 'content': text, 'iteration': state['iteration'] + 1}))
             else:
                 message = await model.complete(messages, [])
+            if config.emit and isinstance(message, dict):
+                config.emit(usage_event(message.get('_usage'), model, state['iteration'] + 1))
             text = message.get('content')
             if message.get('role') == 'assistant' and not message.get('tool_calls') and isinstance(text, str) and text.strip():
                 answer = notice + '\n\n' + text

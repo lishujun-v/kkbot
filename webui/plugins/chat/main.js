@@ -123,19 +123,50 @@ export function formatTokenCount(value) {
   const count=Number(value);
   return count<1000 ? String(count) : `${Math.round(count/100)/10}k`;
 }
-export function formatModelUsage(usage) {
-  const {input_tokens: input, output_tokens: output, context_window: capacity, context_percent: percent}=usage;
-  const total=usage.total_tokens ?? (input != null && output != null ? input+output : null);
-  const compact=value=>value == null ? '—' : formatTokenCount(value).toUpperCase();
-  const exact=value=>value == null ? '未知' : String(value);
+const compactTokens=value=>value == null ? '—' : formatTokenCount(value).toUpperCase();
+const exactTokens=value=>value == null ? '未知' : String(value);
+
+export function formatContextUsage(usage) {
+  const {input_tokens: input, context_window: capacity, context_percent: reported}=usage;
+  const percent=Number.isFinite(reported) ? reported
+    : Number.isFinite(input) && capacity>0 ? Math.round(input/capacity*10000)/100 : null;
+  const ratio=percent===null ? null : Math.max(0,Math.min(100,percent));
+  const label=percent===null ? '—%' : `${percent}%`;
   return {
-    text: `↓ ${compact(input)} • ↑ ${compact(output)} • Σ ${compact(total)} • ctx ${compact(input)} / ${compact(capacity)}`,
-    detail: `最近一次模型调用（token）：输入 ${exact(input)}，输出 ${exact(output)}，总计 ${exact(total)}。上下文按输入计算：${exact(input)} / ${exact(capacity)}${percent == null ? '' : `（${percent}%）`}。`,
+    text: `ctx ${compactTokens(input)} / ${compactTokens(capacity)} · ${label}`,
+    detail: `最近一次主 Agent 模型调用的上下文（token）：${exactTokens(input)} / ${exactTokens(capacity)}${percent == null ? '' : `（${percent}%）`}。`,
+    ratio,
+  };
+}
+export function formatTurnUsage(events) {
+  const counts=[0,0,0], reported=[0,0,0];
+  let calls=0;
+  for(const event of events){
+    const usage=event.type==='subagent_event' ? event.event : event;
+    if(usage?.type!=='model_usage')continue;
+    calls++;
+    const {input_tokens: input, output_tokens: output}=usage;
+    const values=[input,output,usage.total_tokens ?? (input != null && output != null ? input+output : null)];
+    for(const [index,value] of values.entries()){
+      if(value==null)continue;
+      counts[index]+=value;
+      reported[index]++;
+    }
+  }
+  const format=(formatCount,index)=>reported[index]
+    ? formatCount(counts[index])+(reported[index]<calls ? '*' : '')
+    : formatCount(null);
+  const [input,output,total]=counts.map((_,index)=>format(compactTokens,index));
+  const [exactInput,exactOutput,exactTotal]=counts.map((_,index)=>format(exactTokens,index));
+  const detail=reported.some(count=>count>0 && count<calls) ? ' * 表示该项只累计了已有计数。' : '';
+  return {
+    text: `↓ ${input} • ↑ ${output} • Σ ${total}`,
+    detail: `本轮累计用量（token）：输入 ${exactInput}，输出 ${exactOutput}，总计 ${exactTotal}。${detail}`,
   };
 }
 export function latestModelUsage(session) {
   for(const run of [...(session?.runs || [])].reverse()){
-    const usage=[...(run.events || [])].reverse().find(event=>event.type==='model_usage');
+    const usage=[...(run.events || [])].reverse().find(event=>event.type==='model_usage' && event.scope!=='context_compaction');
     if(usage)return usage;
   }
   return null;
@@ -223,9 +254,10 @@ export function apply(ctx) {
   statusRow.append(spinner,status,compactProgress);
   const queue=document.createElement('div'); queue.className='pending-list'; queue.hidden=true; $('composer').before(queue);
   const composerMeta=document.createElement('div');composerMeta.className='composer-meta';composerMeta.hidden=true;
-  const taskDuration=document.createElement('span');taskDuration.className='task-duration';taskDuration.setAttribute('aria-live','off');
-  const usageRow=document.createElement('span');usageRow.className='model-usage';usageRow.hidden=true;
-  composerMeta.append(taskDuration,usageRow);
+  const contextUsage=document.createElement('span');contextUsage.className='context-usage';
+  const contextLabel=document.createElement('span');
+  contextUsage.append(contextLabel);
+  composerMeta.append(contextUsage);
   const closeMenus=event=>{history.querySelectorAll('.history-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});};
   document.addEventListener('click',closeMenus);
   const stop=document.createElement('button'); stop.type='button'; stop.className='stop-run'; stop.textContent='停止'; stop.hidden=true; $('send').before(stop);
@@ -268,7 +300,7 @@ export function apply(ctx) {
     stop.disabled=true;
     execution.cancel();
   };
-  ctx.onDispose(()=>{document.removeEventListener('click',closeMenus);toolbar.remove();statusRow.remove();queue.remove();usageRow.remove();stop.remove();confirmation.dispose();});
+  ctx.onDispose(()=>{document.removeEventListener('click',closeMenus);toolbar.remove();statusRow.remove();queue.remove();stop.remove();confirmation.dispose();});
   function showError(error){status.textContent=error.message || String(error);}
   let historyTimer=null, disposed=false;
   ctx.onDispose(()=>{disposed=true;clearTimeout(historyTimer);});
@@ -391,17 +423,21 @@ export function apply(ctx) {
     liveDurations=[];
     artifacts.update(current);
     planView.update(current);
-    const latestRun=current?.runs.at(-1), latestTiming=runTiming(latestRun);
-    taskDuration.hidden=latestTiming.start===null || latestTiming.end===null;
-    if(!taskDuration.hidden)renderDuration(taskDuration,'任务耗时 ',latestTiming.start,latestTiming.end,
-      latestRun.status==='running' ? liveClocks.get(latestRun) : null);
     const usage=latestModelUsage(current);
-    usageRow.hidden=!usage;
-    composerMeta.hidden=taskDuration.hidden && usageRow.hidden;
+    composerMeta.hidden=!usage;
     if(usage){
-      const {text,detail}=formatModelUsage(usage);
-      usageRow.textContent=text;
-      usageRow.title=detail;
+      const {text,detail,ratio}=formatContextUsage(usage);
+      contextLabel.textContent=text;
+      contextUsage.title=detail;
+      contextUsage.style.setProperty('--context-used',`${ratio ?? 0}%`);
+      if(ratio===null){
+        for(const attr of ['role','aria-label','aria-valuenow','aria-valuetext'])contextUsage.removeAttribute(attr);
+      }else{
+        contextUsage.setAttribute('role','meter');
+        contextUsage.setAttribute('aria-label','上下文窗口占用');
+        contextUsage.setAttribute('aria-valuenow',String(ratio));
+        contextUsage.setAttribute('aria-valuetext',detail);
+      }
     }
     const conversationPosition=captureScrollPosition(conversation,follow);
     const processing=Boolean(activeExecution()) || commandBusy;
@@ -443,7 +479,7 @@ export function apply(ctx) {
       messages.append(reply);
       const timeline=buildTimeline(run.events), response=run.events.find(event=>event.type==='response'), liveAnswer=streamingAnswer(run.events);
       const groups=groupTimeline(timeline);
-      const {end}=runTiming(run), clock=run.status==='running' ? liveClocks.get(run) : null;
+      const {start,end}=runTiming(run), clock=run.status==='running' ? liveClocks.get(run) : null;
       const states=processState.get(run) || new Map(), views=new Map();
       processState.set(run,states);processViews.set(run,views);
       for(const [groupIndex,group] of groups.entries()){
@@ -519,6 +555,39 @@ export function apply(ctx) {
           file_references:run.file_references,
           reasoning_effort:run.reasoning_effort ?? run.events.find(event=>event.reasoning_effort)?.reasoning_effort,
         });row.append(retry);body.append(row);
+      }
+      if(start!==null || body.children.length){
+        const footer=document.createElement('footer');footer.className='turn-metrics';
+        const summary=document.createElement('div');summary.className='turn-summary';
+        if(typeof response?.content==='string' && response.content.trim()){
+          const copy=document.createElement('button');copy.type='button';copy.className='turn-copy';
+          copy.innerHTML=icon('copy');copy.title='复制最终回复';
+          copy.setAttribute('aria-label',copy.title);
+          copy.onclick=async()=>{
+            try{
+              await navigator.clipboard.writeText(response.content);
+              copy.innerHTML=icon('check');
+              copy.title='已复制';
+            }catch{
+              copy.innerHTML=icon('x');
+              copy.title='复制失败';
+            }
+            copy.setAttribute('aria-label',copy.title);
+          };
+          summary.append(copy);
+        }
+        if(start!==null){
+          const duration=document.createElement('span');duration.className='turn-duration';
+          duration.setAttribute('aria-live','off');
+          renderDuration(duration,'任务耗时 ',start,end,clock);
+          summary.append(duration);
+        }
+        if(summary.children.length)footer.append(summary);
+        const tokenUsage=document.createElement('span');tokenUsage.className='turn-token-usage';
+        const {text,detail}=formatTurnUsage(run.events);
+        tokenUsage.textContent=text;tokenUsage.title=detail;
+        footer.append(tokenUsage);
+        body.append(footer);
       }
     }
     restoreScrollPosition(conversation,conversationPosition);

@@ -95,10 +95,19 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_iteration_limit(self):
         call = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': '1', 'type': 'function', 'function': {'name': 'bash', 'arguments': '{"command":"true"}'}}]}
+        call['_usage'] = {'prompt_tokens': 9800, 'completion_tokens': 200}
+        summary = {'role': 'assistant', 'content': '已完成检查。',
+                   '_usage': {'prompt_tokens': 10800, 'completion_tokens': 200}}
+        events = []
         with tempfile.TemporaryDirectory() as directory:
-            state = await run_agent('test', FakeModel([call]), Config(max_iterations=1, workdir=Path(directory), data_dir=Path(directory)))
+            state = await run_agent('test', FakeModel([call, summary]),
+                                    Config(max_iterations=1, workdir=Path(directory), data_dir=Path(directory)),
+                                    observe=events.append)
         self.assertEqual(state['stop_reason'], 'iteration_limit')
         self.assertIn('最大执行轮数（1 轮）', state['final_answer'])
+        self.assertIn(summary['content'], state['final_answer'])
+        self.assertEqual([event['total_tokens'] for event in events if event.get('type') == 'model_usage'],
+                         [10000, 11000])
 
     async def test_repeated_tool_batches_stop_without_running_the_fourth_call(self):
         class CyclingModel:

@@ -1,17 +1,34 @@
 import assert from 'node:assert/strict';
-import {buildTimeline, groupTimeline, streamingAnswer, isThinkingActive, captureScrollPosition, restoreScrollPosition, formatTokenCount, formatModelUsage, latestModelUsage} from '../../webui/plugins/chat/main.js';
+import {buildTimeline, groupTimeline, streamingAnswer, isThinkingActive, captureScrollPosition, restoreScrollPosition, formatTokenCount, formatContextUsage, formatTurnUsage, latestModelUsage} from '../../webui/plugins/chat/main.js';
 import {eventTime, formatDuration, processTiming, runTiming} from '../../webui/plugins/chat/timing.js';
 assert.equal(formatTokenCount(999),'999');
 assert.equal(formatTokenCount(12000),'12k');
 assert.equal(formatTokenCount(12234),'12.2k');
 assert.equal(formatTokenCount(128000),'128k');
-const usageDetails={input_tokens:11863,output_tokens:276,context_window:256000,context_percent:4.63};
-assert.equal(formatModelUsage(usageDetails).text,'↓ 11.9K • ↑ 276 • Σ 12.1K • ctx 11.9K / 256K');
-assert.match(formatModelUsage({...usageDetails,total_tokens:12150}).detail,/总计 12150.*4\.63%/);
-assert.equal(formatModelUsage({output_tokens:0}).text,'↓ — • ↑ 0 • Σ — • ctx — / —');
+const usageDetails={input_tokens:11863,context_window:256000,context_percent:4.63};
+assert.equal(formatContextUsage(usageDetails).text,'ctx 11.9K / 256K · 4.63%');
+assert.match(formatContextUsage(usageDetails).detail,/11863 \/ 256000.*4\.63%/);
+assert.equal(formatContextUsage({input_tokens:0,context_window:256000}).ratio,0);
+assert.equal(formatContextUsage({input_tokens:256001,context_window:256000,context_percent:101}).ratio,100);
+assert.equal(formatContextUsage({input_tokens:1000}).ratio,null);
+assert.equal(formatContextUsage({input_tokens:1000}).text,'ctx 1K / — · —%');
+const usage=(input_tokens,output_tokens,total_tokens,extra={})=>({
+  type:'model_usage',iteration:1,input_tokens,output_tokens,total_tokens,...extra,
+});
+const threeRequests=[usage(9800,200,10000),usage(10700,300,11000),usage(11500,450,12000)];
+assert.equal(formatTurnUsage(threeRequests.slice(0,1)).text,'↓ 9.8K • ↑ 200 • Σ 10K');
+assert.equal(formatTurnUsage(threeRequests.slice(0,2)).text,'↓ 20.5K • ↑ 500 • Σ 21K');
+assert.equal(formatTurnUsage(threeRequests).text,'↓ 32K • ↑ 950 • Σ 33K');
+assert.match(formatTurnUsage(threeRequests).detail,/输入 32000，输出 950，总计 33000/);
+const auxiliaryUsage=usage(100,0,undefined,{scope:'context_compaction'});
+const childUsage={type:'subagent_event',event:usage(200,1,201)};
+assert.equal(formatTurnUsage([...threeRequests,auxiliaryUsage,childUsage]).text,'↓ 32.3K • ↑ 951 • Σ 33.3K');
+assert.equal(formatTurnUsage([usage(null,0),usage(10,2)]).text,'↓ 10* • ↑ 2 • Σ 12*');
+assert.equal(formatTurnUsage([usage(null,null,4)]).text,'↓ — • ↑ — • Σ 4');
+assert.equal(formatTurnUsage([]).text,'↓ — • ↑ — • Σ —');
 const priorUsage={type:'model_usage',input_tokens:12000};
 const currentUsage={type:'model_usage',input_tokens:12234};
-assert.equal(latestModelUsage({runs:[{events:[priorUsage]},{events:[currentUsage,{type:'response'}]},{events:[]}]}),currentUsage);
+assert.equal(latestModelUsage({runs:[{events:[priorUsage]},{events:[currentUsage,auxiliaryUsage,childUsage,{type:'response'}]},{events:[]}]}),currentUsage);
 assert.equal(latestModelUsage(null),null);
 const events=[
   {type:'model_delta',iteration:1,kind:'thinking',content:'思'},

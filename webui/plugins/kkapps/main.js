@@ -59,13 +59,13 @@ export function apply(ctx) {
     tooltipTimer = setTimeout(hideTooltip, 150);
   }
 
-  function appIcon(app) {
-    const link = element('a', 'kkapps-app-icon');
+  function appTile(app) {
+    const link = element('a', 'kkapps-app-tile');
     link.href = '#kkapps/' + app.id;
-    link.setAttribute('aria-label', app.name);
     const metadata = [app.category, app.version].filter(Boolean).join(' · ');
     link.setAttribute('aria-description', [app.description, metadata].filter(Boolean).join('。'));
     const mark = element('span', 'kkapps-app-mark');
+    mark.setAttribute('aria-hidden', 'true');
     const fallback = glyph('workbench');
     mark.append(fallback);
     if (app.icon_url) {
@@ -76,7 +76,7 @@ export function apply(ctx) {
       img.src = app.icon_url;
       mark.append(img);
     }
-    link.append(mark);
+    link.append(mark, element('span', 'kkapps-app-name', app.name));
 
     function showTooltip() {
       clearTimeout(tooltipTimer);
@@ -126,7 +126,7 @@ export function apply(ctx) {
   function showCatalog(catalog) {
     if (catalog.apps.length) {
       const grid = element('div', 'kkapps-grid');
-      grid.append(...catalog.apps.map(appIcon));
+      grid.append(...catalog.apps.map(appTile));
       content.append(grid);
     } else {
       const empty = element('div', 'kkapps-empty');
