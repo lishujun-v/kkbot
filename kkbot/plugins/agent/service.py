@@ -17,7 +17,7 @@ from ..loader import create_plugins, mount_plugins
 from ..settings.paths import AppPaths, initialize
 
 log = logging.getLogger(__name__)
-DEFAULT_MAX_ITERATIONS = 200
+DEFAULT_MAX_ITERATIONS = 1000
 
 
 class Model(Protocol):
@@ -28,7 +28,7 @@ class Model(Protocol):
 class Config:
     data_dir: Path = field(default_factory=lambda: AppPaths.default().data)
     max_iterations: int = DEFAULT_MAX_ITERATIONS
-    timeout_seconds: float = 3600
+    timeout_seconds: float = 3 * 60 * 60
     bash_timeout: float = 60
     tool_timeout_seconds: float = 180
     context_max_bytes: int = 120000
@@ -52,6 +52,8 @@ class Config:
     resume_workflow: Any = field(default=None, repr=False, compare=False)
     apps_directory: Path | None = None
     browser_preview: Callable | None = None
+    trace_enabled: bool = True
+    allowed_tools: tuple[str, ...] | None = None
 
 
 async def run_agent(user_input: str, model: Model, config: Config | None = None, *,

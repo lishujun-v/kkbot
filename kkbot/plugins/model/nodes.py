@@ -7,8 +7,14 @@ from ...contracts import Result
 from ..agent.environment import selected_model
 from .diagnostics import observe_exchanges
 from .retry import request_with_retry
+from .streaming import stream_with_first_output_timeout
 
 log = logging.getLogger(__name__)
+
+
+def has_answer(message):
+    content = message.get('content')
+    return message.get('tool_calls') or (isinstance(content, str) and content.strip())
 
 
 def usage_event(raw, model, iteration):
@@ -74,7 +80,8 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
                 streaming = config.emit and callable(getattr(model, 'stream', None))
                 with observe_exchanges(record_exchange):
                     if streaming:
-                        message = await model.stream(messages, s['tools'], delta)
+                        message = await stream_with_first_output_timeout(
+                            lambda emit: model.stream(messages, s['tools'], emit), delta)
                     else:
                         message = await model.complete(messages, s['tools'])
                 if streaming and plan_step and isinstance(message, dict) and message.get('tool_calls') and message.get('content'):
@@ -103,15 +110,15 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
             message = await request_with_retry(lambda: request(messages), config.emit)
             if not isinstance(message, dict) or message.get('role') != 'assistant':
                 raise ValueError('Model must return an assistant message')
-            if not message.get('tool_calls') and not (isinstance(message.get('content'), str) and message['content'].strip()):
+            if not has_answer(message) and attempt == 1:
                 log.warning('Model returned no answer or tool calls; retrying once')
                 if config.emit:
                     config.emit({'type': 'model_retry', 'message': '模型未返回正文或工具调用，正在重试', 'delay_seconds': 0})
                 message = await request(messages)
                 if not isinstance(message, dict) or message.get('role') != 'assistant':
                     raise ValueError('模型返回了无法识别的消息格式')
-                if not message.get('tool_calls') and not (isinstance(message.get('content'), str) and message['content'].strip()):
-                    raise ValueError('模型只返回了思考内容或空回复，重试后仍未产生答案。请检查模型配置，或限制思考预算后再试。')
+            if not has_answer(message):
+                raise ValueError('模型只返回了思考内容或空回复，重试后仍未产生答案。请检查模型配置，或限制思考预算后再试。')
             log.info('Model request completed duration_ms=%d tool_calls=%d', (time.monotonic() - started) * 1000, len(message.get('tool_calls') or []))
             if config.emit and message.get('content'):
                 config.emit({'type': 'trace_assistant', 'content': message['content'], 'iteration': s['iteration']})

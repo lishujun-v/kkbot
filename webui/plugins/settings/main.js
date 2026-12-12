@@ -20,6 +20,10 @@ export function apply(ctx) {
     if (sections.has(id)) throw new Error(`Duplicate settings section: ${id}`);
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'settings-nav-item'; button.textContent = label;
+    button.id = 'settings-nav-' + id;
+    panel.id ||= 'settings-panel-' + id;
+    button.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('aria-labelledby', button.id);
     button.onclick = () => select(id);
     panel.hidden = true; panel.classList.add('settings-section');
     nav.append(button); content.append(panel);

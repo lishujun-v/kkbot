@@ -80,7 +80,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             model = Model()
             config = Config(data_dir=root, workdir=root)
             result = await run_agent('read both files', model, config)
-        self.assertEqual(config.max_iterations, 200)
+        self.assertEqual(config.max_iterations, 1000)
         self.assertEqual(result['iteration'], 2)
         self.assertEqual(model.results, [('first', 'one'), ('second', 'two')])
 

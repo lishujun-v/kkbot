@@ -72,6 +72,55 @@ class ModelStreamingTests(unittest.IsolatedAsyncioTestCase):
             await request_with_retry(request)
         self.assertEqual(request.await_count, 1)
 
+    async def test_silent_stream_is_cancelled_and_retried_only_once(self):
+        from types import SimpleNamespace
+        from kkbot.plugins.model.nodes import create_nodes
+
+        class Model:
+            calls = 0
+            cancelled = 0
+
+            async def stream(self, messages, tools, emit):
+                self.calls += 1
+                if self.calls == 1:
+                    emit('content', ' ')
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        self.cancelled += 1
+                return {'role': 'assistant', 'content': ''}
+
+        async def prepare(messages, tools):
+            return messages
+
+        model = Model()
+        events = []
+        node = create_nodes(SimpleNamespace(emit=events.append), model, prepare)['llm']
+        with (patch.dict('os.environ', {'KKBOT_MODEL_FIRST_OUTPUT_TIMEOUT_SECONDS': '0.01'}),
+              patch('kkbot.plugins.model.retry.asyncio.sleep', new=unittest.mock.AsyncMock())):
+            result = await node({'messages': [], 'tools': [], 'iteration': 1})
+        self.assertEqual(model.calls, 2)
+        self.assertEqual(model.cancelled, 1)
+        self.assertEqual(sum(e.get('type') == 'model_retry' for e in events), 1)
+        self.assertIn('重试后仍未产生答案', result.set['last_model_result']['error'])
+
+    async def test_first_output_deadline_stops_on_thinking_or_tool_signal(self):
+        from kkbot.plugins.model.streaming import stream_with_first_output_timeout
+
+        for kind, content in [('thinking', '思考'), ('tool_call', '')]:
+            with self.subTest(kind=kind):
+                async def stream(emit):
+                    emit(kind, content)
+                    await asyncio.sleep(0.03)
+                    return 'ok'
+
+                emitted = []
+                with patch.dict('os.environ', {'KKBOT_MODEL_FIRST_OUTPUT_TIMEOUT_SECONDS': '0.01'}):
+                    result = await stream_with_first_output_timeout(
+                        stream, lambda *delta: emitted.append(delta))
+                self.assertEqual(result, 'ok')
+                self.assertEqual(emitted, [(kind, content)])
+
     async def test_stream_idle_timeout_is_configurable_and_bounded(self):
         from kkbot.plugins.model.streaming import stream_idle_timeout
         with patch.dict('os.environ', {'KKBOT_MODEL_IDLE_TIMEOUT_SECONDS': '240'}):

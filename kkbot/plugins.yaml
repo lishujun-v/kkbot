@@ -18,6 +18,12 @@ plugins:
   agent:
     enabled: true
     entry: kkbot.plugins.agent.main:AgentPlugin
+  agent-sdk:
+    enabled: true
+    entry: kkbot.plugins.agent_access.sdk.main:AgentSDKPlugin
+  agent-server:
+    enabled: true
+    entry: kkbot.plugins.agent_access.server.main:AgentServerPlugin
   server:
     enabled: true
     entry: kkbot.plugins.server.main:ServerPlugin

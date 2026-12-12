@@ -1,9 +1,16 @@
-#settings-dialog:has(.model-settings:not([hidden])) {
-  width: min(1020px, calc(100% - 32px));
-}
-
 .settings-content:has(.model-settings:not([hidden])) {
   padding: clamp(20px, 4vw, 36px);
+}
+
+#settings-close {
+  position: absolute;
+  inset: 16px 16px auto auto;
+  z-index: 1;
+}
+
+.settings-section > :is(.settings-group, .settings-list-head):first-child {
+  margin-top: 0;
+  padding-top: 0;
 }
 
 .model-settings {
@@ -25,8 +32,170 @@
   display: none;
 }
 
-.model-settings .settings-page-head {
-  padding-bottom: 18px;
+.model-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-inline-end: 38px;
+  border-bottom: 1px solid var(--model-divider);
+}
+
+.model-tabs button {
+  padding: 0 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--model-muted);
+  font: inherit;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.model-tabs button[aria-selected=true] {
+  border-bottom-color: currentColor;
+  color: inherit;
+  font-weight: 650;
+}
+
+.auxiliary-layout {
+  margin-top: 4px;
+}
+
+.auxiliary-add {
+  width: 100%;
+  padding-block: 10px;
+  text-align: start;
+}
+
+.auxiliary-layout :is(.model-provider-option strong, .settings-secondary) {
+  font-size: 14px;
+}
+
+.model-settings .auxiliary-form {
+  max-width: none;
+  padding-top: 0;
+}
+
+.auxiliary-form fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.auxiliary-form h2,
+.auxiliary-form h3 {
+  margin: 0 0 14px;
+  color: inherit;
+}
+
+.auxiliary-form h2 {
+  font-size: 22px;
+}
+
+.auxiliary-form h3 {
+  margin-top: 25px;
+  font-size: 17px;
+}
+
+.auxiliary-form label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.auxiliary-form fieldset > label {
+  display: grid;
+  grid-template-columns: clamp(76px, 9vw, 132px) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.auxiliary-form fieldset > label :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  margin: 0;
+}
+
+.auxiliary-contract {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.auxiliary-contract textarea {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--model-divider);
+  border-radius: 8px;
+  background: rgba(245, 245, 245, var(--surface-opacity, 1));
+  color: inherit;
+  font: 13px/1.55 ui-monospace, monospace;
+  resize: vertical;
+}
+
+[data-theme=dark] .auxiliary-contract textarea {
+  background: rgba(52, 52, 52, var(--surface-opacity, 1));
+}
+
+.auxiliary-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--model-divider);
+}
+
+.auxiliary-delete {
+  margin-inline-end: auto;
+}
+
+.auxiliary-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.auxiliary-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.auxiliary-message:empty {
+  display: none;
+}
+
+@container model-settings (min-width: 800px) {
+  .auxiliary-layout {
+    margin-top: 12px;
+  }
+
+  .auxiliary-form fieldset > label {
+    margin-bottom: 13px;
+  }
+
+  .auxiliary-footer {
+    margin-top: 36px;
+  }
+}
+
+@media (max-width: 650px) {
+  #settings-dialog #settings-sections {
+    flex-wrap: wrap;
+  }
+
+  #settings-dialog #settings-sections .settings-nav-item {
+    padding-inline: 8px;
+  }
 }
 
 .model-settings-layout {
@@ -141,6 +310,52 @@
   min-width: 0;
 }
 
+#provider-dialog {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(20px, 5vw, 32px);
+  border: 0;
+  color: inherit;
+  overscroll-behavior: contain;
+}
+
+#provider-dialog .model-settings-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#provider-dialog #provider-form-title {
+  margin-bottom: 20px;
+  font-size: 20px;
+}
+
+#provider-dialog label {
+  margin-block: 0 14px;
+  color: inherit;
+}
+
+#provider-dialog :is(input, select) {
+  min-height: 42px;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+#provider-dialog .model-actions {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+#provider-dialog .model-actions button {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+
+#provider-dialog-message {
+  position: static;
+  margin: 12px 0 0;
+}
+
 .model-parameter-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -217,6 +432,10 @@
 
   .model-detail-pane {
     padding: 14px 0 0;
+  }
+
+  .auxiliary-contract {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

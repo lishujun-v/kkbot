@@ -15,8 +15,10 @@ def timestamp():
 
 class SessionTrace:
     def __init__(self, workspace, run_id):
-        self.path = workspace / 'sessions' / f'{run_id}.jsonl'
         self.stream = None
+        self.path = workspace / 'sessions' / f'{run_id}.jsonl' if workspace is not None else None
+        if self.path is None:
+            return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -48,7 +50,8 @@ class TracePlugin(BuiltinPlugin):
 
     def setup(self, ctx):
         config, _ = ctx.get('agent.environment')
-        ctx.provide('trace', lambda run_id: SessionTrace(config.trace_dir or config.workdir, run_id))
+        workspace = (config.trace_dir or config.workdir) if config.trace_enabled else None
+        ctx.provide('trace', lambda run_id: SessionTrace(workspace, run_id))
 
 
 __all__ = ['TracePlugin']

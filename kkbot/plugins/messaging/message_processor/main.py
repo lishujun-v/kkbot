@@ -135,7 +135,7 @@ class MessageProcessor:
 
     def submit(self, *, run_id, session_id, prompt, history, model, workdir, model_id=None,
                execution_mode='safe', agent_mode='react', reasoning_effort=None, connection_lane=None,
-               on_admitted=None, file_references=(), live_settings=False, task_mode=DEFAULT_TASK_MODE, browser_preview=None):
+               on_admitted=None, file_references=(), background='', live_settings=False, task_mode=DEFAULT_TASK_MODE, browser_preview=None):
         validate_task_mode(task_mode)
         if run_id in self.inbox.ids:
             raise ValueError('任务 ID 重复')
@@ -187,6 +187,8 @@ class MessageProcessor:
                         if workflow:
                             options['resume_workflow'] = workflow
                 prompt = with_file_references(item.prompt, item.file_references)
+                if background:
+                    prompt += '\n\n' + background
                 await self.execute(prompt, history, selected.model, item.workdir, emit, item.run_id, **options)
             except asyncio.CancelledError:
                 self.emit(item.run_id, {'type': 'cancelled'})

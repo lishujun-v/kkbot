@@ -3,10 +3,13 @@ from ..agent.tools.ask_user import QuestionBrokerPlugin
 from ..approval import ApprovalPlugin
 from ..artifacts import ArtifactsPlugin
 from ..kkapps import KKAppsPlugin
+from ..creation import CreationPlugin
+from ..materials import MaterialsPlugin
 from ..kkapps.preview import PreviewPlugin
 from ..messaging.inbox import InboxPlugin
 from ..messaging.message_processor import MessageProcessorPlugin
 from ..messaging.outbox import OutboxPlugin
+from ..model.auxiliary import AuxiliaryModelsPlugin
 from ..scheduler import SchedulerPlugin
 from ..sessions.commands import SessionCommandsPlugin
 from ..workbench import WorkbenchPlugin
@@ -14,7 +17,10 @@ from ..workbench.task_board import TaskBoardPlugin
 
 
 SERVER_PLUGINS = {
+    AuxiliaryModelsPlugin: ('data_dir',),
     KKAppsPlugin: ('apps',),
+    CreationPlugin: ('data_dir', 'workspace'),
+    MaterialsPlugin: ('data_dir',),
     PreviewPlugin: (),
     ArtifactsPlugin: ('workspace',),
     SchedulerPlugin: ('sessions', 'execute', 'model_factory', 'settings', 'workspace', 'lanes'),

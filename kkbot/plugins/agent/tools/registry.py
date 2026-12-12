@@ -17,8 +17,11 @@ class ToolRegistry:
         self._tools = {}
         self._config = config
 
-    def register(self, name, description, parameters, handler, *, parallel_safe=False):
+    def register(self, name, description, parameters, handler, *, parallel_safe=False, capability_names=None):
         """Opt in only when a handler can overlap other parallel-safe calls."""
+        allowed = getattr(self._config, 'allowed_tools', None)
+        if allowed is not None and not set(capability_names or (name,)).intersection(allowed):
+            return lambda: None
         if name in self._tools:
             raise ValueError(f'Duplicate tool: {name}')
         Draft202012Validator.check_schema(parameters)

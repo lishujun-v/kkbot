@@ -8,11 +8,15 @@ from functools import partial
 from ...cordis import Runtime
 from ..artifacts.http import serve_file
 from ..kkapps import APP_CATALOG, APP_STORAGE
+from ..creation import CREATION
+from ..materials import MATERIALS
+from ..creation.main import SESSION_PREFIX
 from ..kkapps.preview import PREVIEW
 from ..kkapps.http import ASSET_ROUTE, STORAGE_ROUTE, register_routes as register_kkapps_routes
 from ..messaging.outbox import Outbox
 from ..messaging.message_processor import TERMINAL_EVENTS, execute_agent, visible_event
 from ..model import REASONING_EFFORTS, apply_reasoning_effort, reasoning_options, resolve_reasoning_effort
+from ..model.auxiliary import AUXILIARY_MODELS
 from ..agent.task_modes import DEFAULT_TASK_MODE, validate_task_mode
 
 from aiohttp import WSMsgType, web
@@ -96,7 +100,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
         nonlocal scheduler, artifacts, detach_scope
         arguments = dict(workspace=paths.workspace, apps=apps_directory, sessions=sessions, execute=execute,
                          model_factory=model_factory, settings=store, lanes=session_lanes,
-                         resolve_workspace=resolve_workspace, routed=True)
+                         resolve_workspace=resolve_workspace, routed=True, data_dir=paths.data)
         for plugin, keys in SERVER_PLUGINS.items():
             await app_scope.mount(plugin({}, **{key: arguments[key] for key in keys}))
         app_scope.ensure_ready()
@@ -136,7 +140,8 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 return web.json_response({'error': str(exc)}, status=400)
         live_sessions = set(app_scope.get_service('message.processor').session_ids.values())
-        rows = sessions.list(request.query.get('q', ''))
+        rows = [row for row in sessions.list(request.query.get('q', ''))
+                if not row['id'].startswith(SESSION_PREFIX)]
         return web.json_response({'sessions': [{**row, 'live': row['id'] in live_sessions} for row in rows]},
                                  headers={'Cache-Control': 'no-store'})
 
@@ -447,7 +452,18 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                             outbox.publish({'type': 'interrupted', 'run_id': run_id})
                         continue
                     prompt, history, model, model_id, workdir, references, effort = prepare(data)
-                    processor.submit(run_id=run_id, session_id=session_id, prompt=prompt, history=history,
+                    background = ''
+                    if 'kkapps' in data:
+                        raise ValueError('KKApps 应用对话已停用')
+                    if 'creation' in data:
+                        if request.headers.get('Origin') != f'{request.scheme}://{request.host}':
+                            raise ValueError('创作对话需要同源宿主')
+                        background, directory = await asyncio.to_thread(
+                            app_scope.get_service(CREATION).context, data['creation'], session_id)
+                        workdir = resolve_workspace(str(directory))
+                    elif session_id and session_id.startswith(SESSION_PREFIX):
+                        raise ValueError('请在创作中心打开项目后发送')
+                    processor.submit(background=background, run_id=run_id, session_id=session_id, prompt=prompt, history=history,
                                      model=model, workdir=workdir, model_id=model_id,
                                      execution_mode=data.get('execution_mode', 'safe'), agent_mode=data.get('agent_mode', 'react'),
                                      reasoning_effort=effort, connection_lane=connection_lane,
@@ -513,6 +529,15 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
     app.router.add_route('*', '/api/profiles', profiles)
     app.router.add_delete('/api/profiles/{profile_id}', profile_action)
     app.router.add_post('/api/profiles/{profile_id}/{action:default|test}', profile_action)
+
+    async def auxiliary_models(request):
+        return await app_scope.get_service(AUXILIARY_MODELS).handle(request)
+
+    app.router.add_get('/api/auxiliary-models', auxiliary_models)
+    app.router.add_post('/api/auxiliary-models', auxiliary_models)
+    app.router.add_post('/api/auxiliary-models/{test:test}', auxiliary_models)
+    app.router.add_delete('/api/auxiliary-models/{service_id}', auxiliary_models)
+
     async def upload_attachment(request):
         return await save_attachment(request, paths.workspace)
 
@@ -555,6 +580,20 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
     app.router.add_post('/api/run', stream)
     if discussions:
         discussions(app, paths)
+    async def creation_api(request):
+        return await app_scope.get_service(CREATION).handle(request)
+
+    app.router.add_get('/api/creation', creation_api)
+    app.router.add_post('/api/creation', creation_api)
+    app.router.add_get('/api/creation/{project_id}', creation_api)
+    app.router.add_put('/api/creation/{project_id}', creation_api)
+
+    async def materials_api(request):
+        return await app_scope.get_service(MATERIALS).handle(request)
+
+    app.router.add_get('/api/materials/knowledge', materials_api)
+    app.router.add_get('/api/materials/knowledge/{operation:graph|filters}', materials_api)
+    app.router.add_get(r'/api/materials/knowledge/{node_id:\d+}', materials_api)
     register_kkapps_routes(app, lambda: app_scope.get_service(APP_CATALOG),
                           lambda: app_scope.get_service(APP_STORAGE))
     app.router.add_get('/{path:.*}', asset)
@@ -569,7 +608,7 @@ async def serve(*, port, store, model_factory, agent_run, paths, inspection=None
     try:
         site = web.TCPSite(runner, host='127.0.0.1', port=port)
         await site.start()
-        print(f'kkbot: http://127.0.0.1:{port}', flush=True)
+        print(f'kkbot: http://127.0.0.1:{runner.addresses[0][1]}', flush=True)
         await asyncio.Event().wait()
     finally:
         await runner.cleanup()

@@ -86,22 +86,14 @@
 .workspace .conversation-status {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 8px;
   color: var(--chat-muted);
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.workspace .conversation > .conversation-status {
-  max-width: var(--chat-width);
-  margin-inline: auto;
-  padding-inline-start: var(--assistant-padding-start);
-}
 .workspace .conversation-messages > .message.assistant:last-child { margin-bottom: 12px; }
-.workspace > .conversation-status {
-  width: min(var(--composer-width), calc(100% - var(--chat-gutter) * 2));
-  margin: 0 auto 8px;
-}
 .conversation-status:has(> span:last-of-type:empty) { display: none; }
 .workspace .compact-progress {
   flex: 0 1 100px;
@@ -376,15 +368,20 @@
   font-variant-numeric: tabular-nums;
 }
 .composer-meta {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 8px;
   margin: 0 auto 5px;
   padding-inline: 4px;
-  text-align: end;
 }
-.composer-meta[hidden] { display: none; }
+.workspace .composer-meta:has(> .context-usage[hidden]):has(> .conversation-status > span:last-of-type:empty),
+.context-usage[hidden] { display: none; }
 .context-usage {
   display: inline-grid;
   inline-size: min(100%, 208px);
+  flex: none;
+  margin-inline-start: auto;
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--chat-line);
@@ -400,6 +397,7 @@
   background: color-mix(in srgb, var(--chat-focus) 24%, transparent);
 }
 .context-usage > span { position: relative; padding: 3px 8px; }
+.conversation-status:has(> span:last-of-type:not(:empty)) + .context-usage { max-inline-size: 60%; }
 @media (prefers-reduced-motion: no-preference) {
   .context-usage::before { transition: inline-size 180ms ease-out; }
 }
@@ -833,7 +831,7 @@
 .workspace.trace-panel-open .conversation { padding-inline: var(--chat-gutter); }
 
 @media (min-width: 801px) {
-  .workspace.trace-panel-open > :is(#composer, .composer-meta, .approval-card, .pending-list, .conversation-status) {
+  .workspace.trace-panel-open > :is(#composer, .composer-meta, .approval-card, .pending-list) {
     width: min(var(--composer-width), calc(100% - var(--trace-panel-width) - var(--chat-gutter) * 2));
     margin-left: max(var(--chat-gutter), calc((100% - var(--trace-panel-width) - var(--composer-width)) / 2));
     margin-right: auto;
@@ -1017,7 +1015,7 @@ button.artifact-row:hover { background: var(--chat-hover); }
     transition-property: none;
   }
   .workspace:is(.artifact-panel-open, .workbench-open) .conversation { margin-right: var(--right-panel-width); padding-inline: var(--chat-gutter); }
-  .workspace:is(.artifact-panel-open, .workbench-open) > :is(#composer, .composer-meta, .approval-card, .pending-list, .conversation-status) {
+  .workspace:is(.artifact-panel-open, .workbench-open) > :is(#composer, .composer-meta, .approval-card, .pending-list) {
     width: min(var(--composer-width), calc(100% - var(--right-panel-width) - var(--chat-gutter) * 2));
     margin-left: max(var(--chat-gutter), calc((100% - var(--right-panel-width) - var(--composer-width)) / 2));
     margin-right: auto;
