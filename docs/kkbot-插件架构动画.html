@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>kkbot 插件化架构 · 启动与运转动画讲解</title>
+<style>
+:root{
+  --bg:#100f14; --bg2:#16151c; --panel:#1b1a22; --panel2:#211f2a; --panel3:#282633;
+  --line:#312e3d; --line2:#3d3949;
+  --ink:#f3f1ea; --ink2:#c8c5d2; --muted:#8b8798;
+  --acid:#d2ed7c; --acid2:#e6fa91; --violet:#a08cff; --violet2:#6b58d6;
+  --cyan:#6fd6e8; --amber:#f0b45c; --rose:#ef7ba0; --green:#7fd6a4;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:Inter,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.7;
+  font-size:15px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(900px 500px at 12% -8%,#2a2340 0%,transparent 60%),
+             radial-gradient(700px 420px at 92% 4%,#1d2f33 0%,transparent 62%),
+             radial-gradient(800px 600px at 50% 108%,#221f30 0%,transparent 60%)}
+.wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:0 22px 120px}
+code,.mono{font-family:var(--mono);font-size:.86em}
+a{color:var(--acid)}
+h1,h2,h3,h4{letter-spacing:-.02em;line-height:1.25;margin:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+::selection{background:var(--acid);color:#1b2010}
+
+/* ---------- top nav ---------- */
+.topbar{position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);
+  background:#100f14d9;border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.03em;font-size:16px}
+.brand .mark{width:26px;height:26px;border-radius:8px;background:linear-gradient(140deg,#403678,#241C47);
+  display:grid;place-items:center;box-shadow:0 0 0 1px #ffffff22}
+.brand .mark svg{width:15px;height:15px}
+.navlinks{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+.navlinks a{color:var(--muted);text-decoration:none;font-size:12.5px;padding:5px 9px;border-radius:8px;
+  border:1px solid transparent;white-space:nowrap}
+.navlinks a:hover{color:var(--ink);background:var(--panel2);border-color:var(--line)}
+.progress{position:absolute;left:0;bottom:-1px;height:2px;background:linear-gradient(90deg,var(--violet),var(--acid));width:0}
+
+/* ---------- hero ---------- */
+.hero{padding:64px 0 34px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--acid);font-weight:700;margin-bottom:18px}
+.eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--acid);box-shadow:0 0 12px var(--acid);
+  animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.25)}}
+.hero h1{font-size:clamp(30px,5.2vw,54px);font-weight:800;margin-bottom:16px}
+.hero h1 em{font-style:normal;background:linear-gradient(100deg,var(--acid2),var(--violet));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{font-size:clamp(15px,1.6vw,18px);color:var(--ink2);max-width:76ch;margin:0 0 30px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-bottom:26px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px;
+  position:relative;overflow:hidden}
+.stat::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,#ffffff09,transparent 55%);pointer-events:none}
+.stat b{display:block;font-size:26px;font-weight:800;letter-spacing:-.04em;color:var(--acid)}
+.stat span{font-size:12px;color:var(--muted);display:block;line-height:1.45}
+.hero-cta{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 17px;border-radius:11px;font-weight:650;
+  font-size:14px;border:1px solid var(--line2);background:var(--panel2);transition:.18s}
+.btn:hover{background:var(--panel3);border-color:var(--violet2);transform:translateY(-1px)}
+.btn.primary{background:var(--acid);color:#1b2010;border-color:transparent}
+.btn.primary:hover{background:var(--acid2)}
+
+/* ---------- section shell ---------- */
+section{padding:56px 0 0;scroll-margin-top:64px}
+.sec-head{margin-bottom:26px}
+.sec-head .kicker{font-family:var(--mono);font-size:11.5px;color:var(--violet);letter-spacing:.1em;margin-bottom:8px}
+.sec-head h2{font-size:clamp(22px,3vw,31px);font-weight:780;margin-bottom:9px}
+.sec-head p{margin:0;color:var(--muted);max-width:80ch;font-size:14.5px}
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
+.reveal.in{opacity:1;transform:none}
+
+/* ---------- stage (shared player) ---------- */
+.stage{background:linear-gradient(180deg,var(--panel),#181720);border:1px solid var(--line);
+  border-radius:18px;overflow:hidden;box-shadow:0 24px 60px -30px #000}
+.stage-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 14px;border-bottom:1px solid var(--line);
+  background:#141319;flex-wrap:wrap}
+.dots{display:flex;gap:5px}.dots i{width:9px;height:9px;border-radius:50%;background:#39364a}
+.dots i:first-child{background:#e0655f}.dots i:nth-child(2){background:#e0a95f}.dots i:nth-child(3){background:#6ec48a}
+.stage-title{font-family:var(--mono);font-size:12px;color:var(--muted);margin-left:4px}
+.stage-title b{color:var(--ink2);font-weight:600}
+.ctrls{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.ctrl{width:32px;height:32px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);
+  display:grid;place-items:center;overflow:hidden;transition:.15s;font-size:12.5px;line-height:1}
+.ctrl:hover{background:var(--panel3);border-color:var(--violet2)}
+.ctrl.on{background:var(--acid);color:#1b2010;border-color:transparent}
+.ctrl:disabled{opacity:.35;cursor:not-allowed}
+.speed{font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:center}
+.ctrl[data-act="speed"]{width:auto;padding:0 8px;min-width:44px}
+.track{height:3px;background:#2a2736;position:relative}
+.track .fill{height:100%;background:linear-gradient(90deg,var(--violet),var(--acid));width:0;transition:width .3s linear}
+.frames{display:flex;gap:3px;padding:8px 14px;border-bottom:1px solid var(--line);background:#141319}
+.frames b{flex:1;height:6px;border-radius:3px;background:#2a2736;cursor:pointer;transition:.25s;min-width:5px}
+.frames b:hover{background:var(--violet2)}
+.frames b.done{background:#4d3f78}
+.frames b.cur{background:var(--acid);box-shadow:0 0 9px #d2ed7c88;transform:scaleY(1.5)}
+.stage-body{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(272px,.55fr);gap:0;overflow-anchor:none}
+.sbody{min-height:212px}
+@media(max-width:900px){.stage-body{grid-template-columns:1fr}}
+.viz{padding:20px;min-height:340px;position:relative;overflow:hidden}
+.side{border-left:1px solid var(--line);background:#15141b;padding:18px;display:flex;flex-direction:column;gap:14px;
+  max-height:560px;overflow:auto}
+@media(max-width:900px){.side{border-left:0;border-top:1px solid var(--line)}}
+.step-no{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.08em}
+.step-no b{color:var(--acid);font-size:15px}
+.side h4{font-size:16.5px;font-weight:730;margin-bottom:2px}
+.side p.desc{margin:0;font-size:13.5px;color:var(--ink2);overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:7px;background:#221f2c;
+  border:1px solid var(--line2);color:var(--ink2)}
+.chip.svc{border-color:#4a6b5f;color:#a8e6c4;background:#1a2621}
+.chip.evt{border-color:#5d4a7a;color:#cbb6ff;background:#221c31}
+.chip.warn{border-color:#6b4a52;color:#f0aabf;background:#2a1c22}
+pre.code{margin:0;background:#0f0e14;border:1px solid var(--line);border-radius:11px;padding:11px 12px;
+  font-family:var(--mono);font-size:11.5px;line-height:1.65;color:#cfd3e8;
+  white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+pre.code .c{color:#6a6a80}
+pre.code .k{color:var(--violet)}
+pre.code .s{color:var(--acid)}
+pre.code .f{color:var(--cyan)}
+.hint{font-size:11.5px;color:var(--muted);margin-top:auto;padding-top:6px;border-top:1px dashed var(--line)}
+.hint kbd{font-family:var(--mono);font-size:10.5px;background:#221f2c;border:1px solid var(--line2);
+  border-bottom-width:2px;border-radius:5px;padding:1px 5px;color:var(--ink2)}
+
+/* ---------- viz: runtime cards ---------- */
+.runtimes{display:flex;flex-direction:column;gap:11px}
+.rt{border:1px solid var(--line);border-radius:13px;background:var(--panel2);padding:12px 14px;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;transition:.4s;opacity:.4}
+.rt.on{opacity:1;border-color:var(--violet2);background:linear-gradient(100deg,#241f36,var(--panel2));
+  box-shadow:0 0 0 1px #6b58d655,0 12px 30px -20px var(--violet)}
+.rt.done{opacity:.82;border-color:#3f5a4c}
+.rt .badge{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-family:var(--mono);
+  font-size:11px;font-weight:700;background:#2a2736;color:var(--muted);border:1px solid var(--line2)}
+.rt.on .badge{background:var(--violet);color:#fff;border-color:transparent}
+.rt.done .badge{background:#2c4a3c;color:var(--green);border-color:transparent}
+.rt h5{margin:0;font-size:14px;font-weight:700}
+.rt .meta{font-family:var(--mono);font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.rt .cnt{font-family:var(--mono);font-size:11px;color:var(--acid);white-space:nowrap}
+.rt .scope{font-size:11.5px;color:var(--muted);margin-top:3px}
+.arrow-down{display:grid;place-items:center;color:var(--violet2);font-size:15px;opacity:.35;transition:.4s;height:20px}
+.arrow-down::after{content:"\2193"}
+.arrow-down.on{opacity:1;color:var(--acid);transform:scaleY(1.25)}
+
+/* ---------- viz: pipeline ---------- */
+.pipe{display:flex;flex-direction:column;gap:0}
+.pnode{border:1px solid var(--line);border-radius:12px;background:var(--panel2);padding:11px 13px;
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;align-items:center;transition:.35s;opacity:.42;position:relative}
+.pnode .ic{width:30px;height:30px;border-radius:9px;background:#2a2736;border:1px solid var(--line2);
+  display:grid;place-items:center;font-size:13px}
+.pnode h5{margin:0;font-size:13.5px;font-weight:700}
+.pnode .sub{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.pnode.on{opacity:1;border-color:var(--acid);background:linear-gradient(100deg,#262a1d,var(--panel2));
+  box-shadow:0 0 0 1px #d2ed7c44,0 14px 34px -22px var(--acid)}
+.pnode.on .ic{background:var(--acid);color:#1b2010;border-color:transparent}
+.pnode.on h5{color:var(--acid2)}
+.pconn{height:22px;display:grid;place-items:center;position:relative;opacity:.3;transition:.35s}
+.pconn.on{opacity:1}
+.pconn::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--line2)}
+.pconn.on::before{background:linear-gradient(180deg,var(--violet),var(--acid))}
+.pconn i{position:absolute;left:50%;top:0;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;
+  background:var(--acid);box-shadow:0 0 10px var(--acid);opacity:0}
+.pconn.on i{animation:flow .85s cubic-bezier(.4,0,.6,1) forwards}
+@keyframes flow{0%{top:-2px;opacity:0}20%{opacity:1}100%{top:18px;opacity:0}}
+.pconn span{position:absolute;left:calc(50% + 12px);font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap}
+.pconn.on span{color:var(--acid)}
+
+/* ---------- viz: fiber states ---------- */
+.fibers{display:flex;flex-direction:column;gap:9px}
+.frow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;align-items:center;
+  font-family:var(--mono);font-size:11.5px}
+.frow .fname{color:var(--muted);text-align:right;transition:.3s}
+.frow.on .fname{color:var(--acid)}
+.fbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.fst{padding:3px 8px;border-radius:7px;font-size:10.5px;border:1px solid var(--line);color:#57546a;
+  background:#1a1922;transition:.3s;white-space:nowrap}
+.fst.hit{color:var(--ink);border-color:var(--violet2);background:#241f36}
+.fst.cur{color:#1b2010;background:var(--acid);border-color:transparent;font-weight:700;
+  box-shadow:0 0 0 3px #d2ed7c2e;transform:scale(1.06)}
+.fst.bad{color:#ffd0dc;background:#4a1f2e;border-color:#8a3a52}
+.fnote{grid-column:2;font-size:11.5px;color:var(--muted);font-family:var(--sans)}
+.fnote.err{color:var(--rose)}
+@media(max-width:640px){.frow{grid-template-columns:1fr;gap:3px}
+  .frow .fname{text-align:left;color:var(--ink2)}.fnote{grid-column:1}}
+
+/* ---------- viz: loop ---------- */
+.loopwrap{display:flex;flex-direction:column;gap:12px}
+.lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lane{border:1px solid var(--line);border-radius:11px;background:var(--panel2);padding:9px;min-height:96px;transition:.3s}
+.lane.on{border-color:var(--acid);background:#24281c;box-shadow:0 0 0 1px #d2ed7c3d}
+.lane h6{margin:0 0 6px;font-size:11px;font-family:var(--mono);color:var(--muted);letter-spacing:.04em}
+.lane.on h6{color:var(--acid)}
+.tl{display:flex;flex-wrap:wrap;gap:4px}
+.tk{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:6px;background:#2a2736;animation:pop .32s both;
+  border:1px solid var(--line2);color:var(--ink2);animation:pop .3s ease}
+.tk.g{background:#1e2a24;border-color:#3f5a4c;color:#a8e6c4}
+.tk.v{background:#241f36;border-color:#4d3f78;color:#cbb6ff}
+.tk.a{background:#2c2a1a;border-color:#5c5730;color:#e8dd9a}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.iterbar{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.iterbar .bar{flex:1;height:6px;border-radius:4px;background:#2a2736;overflow:hidden}
+.iterbar .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--violet),var(--acid));width:0;transition:width .4s}
+
+/* ---------- viz: graph ---------- */
+.graphbox{position:relative;height:440px;border:1px solid var(--line);border-radius:13px;
+  background:#131218;background-image:radial-gradient(#2a2736 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
+.gcanvas{position:absolute;inset:26px 78px}
+.graphscroll{overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+.graphscroll .graphbox{min-width:760px}
+.graphscroll::-webkit-scrollbar{height:8px}
+.graphscroll::-webkit-scrollbar-thumb{background:#443f55;border-radius:5px}
+.gs-hint{font-size:11px;color:var(--muted);margin-top:6px}
+@media(min-width:1180px){.gs-hint{display:none}}
+.gnode{position:absolute;transform:translate(-50%,-50%);border:1px solid var(--line2);border-radius:10px;
+  background:var(--panel2);padding:6px 10px;font-family:var(--mono);font-size:11px;color:var(--ink2);
+  transition:.35s;white-space:nowrap;z-index:2;opacity:.5}
+.gnode small{display:block;color:var(--muted);font-size:9.5px;letter-spacing:.04em}
+.gnode.on{opacity:1;border-color:var(--acid);background:#252a1c;color:var(--acid2);
+  box-shadow:0 0 0 3px #d2ed7c22,0 10px 26px -14px var(--acid);transform:translate(-50%,-50%) scale(1.06)}
+.gnode.prov.on{border-color:var(--violet);background:#251f3a;color:#cbb6ff;box-shadow:0 0 0 3px #a08cff22}
+.gnode.prov{color:var(--violet)}
+#gedges{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+#gedges path{fill:none;stroke:#3d3949;stroke-width:1.4;opacity:.55;transition:.3s}
+#gedges path.on{stroke:var(--acid);stroke-width:2.2;opacity:1;filter:drop-shadow(0 0 6px #d2ed7c88)}
+#gedges path.dash{stroke-dasharray:5 5;animation:dash 1.1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-20}}
+.glegend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--muted)}
+.glegend b{display:inline-flex;align-items:center;gap:6px;font-weight:400}
+.glegend i{width:16px;height:2px;background:var(--line2);display:inline-block}
+.glegend i.a{background:var(--acid)}.glegend i.v{background:var(--violet)}
+
+/* ---------- tables ---------- */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.panel+.panel{margin-top:16px}
+.panel-head{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;
+  background:#141319;flex-wrap:wrap}
+.panel-head h3{font-size:14.5px;font-weight:720}
+.panel-head .tag{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:auto}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tbl{width:100%;min-width:620px;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+  padding:9px 14px;border-bottom:1px solid var(--line);font-weight:650;background:#15141b;position:sticky;top:0}
+.tbl td{padding:9px 14px;border-bottom:1px solid #26242f;vertical-align:top;color:var(--ink2);overflow-wrap:anywhere}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr:hover td{background:#1e1c26}
+.tbl td:first-child{color:var(--ink);font-weight:600;white-space:nowrap}
+.tbl .m{font-family:var(--mono);font-size:11.5px;color:var(--violet)}
+.tbl .g{font-family:var(--mono);font-size:11.5px;color:var(--green)}
+.tbl .y{font-family:var(--mono);font-size:11.5px;color:var(--amber)}
+.scroll{max-height:430px;overflow:auto}
+.scroll::-webkit-scrollbar{width:9px;height:9px}
+.scroll::-webkit-scrollbar-thumb{background:#37334400;border-radius:6px;background-clip:padding-box;border:3px solid transparent}
+.scroll:hover::-webkit-scrollbar-thumb{background:#443f55;border:3px solid transparent}
+.filter{background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:6px 10px;
+  font:inherit;font-size:12.5px;color:var(--ink);outline:0;min-width:190px}
+.filter:focus{border-color:var(--violet2)}
+.count{font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+/* ---------- cards ---------- */
+.grid{display:grid;gap:14px}
+.grid.c2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.grid.c3{grid-template-columns:repeat(auto-fit,minmax(232px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 17px;transition:.25s}
+.card:hover{border-color:var(--line2);background:var(--panel2);transform:translateY(-2px)}
+.card h4{font-size:14.5px;margin-bottom:7px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
+.card h5{overflow-wrap:anywhere}
+.card{min-width:0}
+code{overflow-wrap:anywhere}
+.card h4 .n{font-family:var(--mono);font-size:10.5px;color:var(--violet);background:#221c31;
+  border:1px solid #4d3f78;border-radius:6px;padding:1px 6px}
+.card p{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.card p b{color:var(--ink2);font-weight:600}
+.callout{border-left:3px solid var(--acid);background:linear-gradient(90deg,#1e2318,#17161d);
+  border-radius:0 12px 12px 0;padding:13px 16px;font-size:13.5px;color:var(--ink2);overflow-wrap:anywhere}
+.callout.v{border-color:var(--violet);background:linear-gradient(90deg,#1e1a2c,#17161d)}
+.callout.r{border-color:var(--rose);background:linear-gradient(90deg,#2a1a21,#17161d)}
+.callout b{color:var(--ink)}
+footer{margin-top:70px;padding-top:24px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+footer .mono{color:var(--ink2)}
+@media(max-width:430px){.ctrl{width:28px;height:28px}.speed{min-width:32px;font-size:10.5px}
+  .stage-title{font-size:11px;flex:1 1 100%;margin-left:0}.ctrls{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="topbar-in">
+  <div class="brand"><span class="mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M19 17v30M19 34l20-17" fill="none" stroke="#F7F3FF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="m30 33 14 14" fill="none" stroke="#E6FA91" stroke-width="8" stroke-linecap="round"/></svg></span>kkbot</div>
+  <nav class="navlinks">
+    <a href="#overview">全景</a><a href="#boot">启动</a><a href="#registry">注册表</a>
+    <a href="#lifecycle">生命周期</a><a href="#messaging">消息总线</a><a href="#loop">任务循环</a>
+    <a href="#graph">依赖图</a><a href="#catalog">插件清单</a><a href="#events">事件</a><a href="#extend">扩展</a>
+  </nav>
+  <div class="progress" id="progress"></div>
+</div></div>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow"><i></i>源码驱动的动态讲解 · 基于 d657077</div>
+  <h1>一个 <em>Cordis 插件内核</em>，<br>三层运行时，一条 ReAct 循环</h1>
+  <p class="lead">kkbot 没有「主程序」。<code>cli.py</code> 只做三件事：建一个空运行时、按注册表把插件挂上去、向运行时要一个叫 <code>server</code> 的服务并调用它。此后所有的能力——Web 接口、消息队列、Agent 循环、工具、记忆、轨迹——都是插件在 <code>setup()</code> 里 <code>provide()</code> 出来的服务。下面每一段动画都可以逐帧播放。</p>
+  <div class="stats" id="stats"></div>
+  <div class="hero-cta">
+    <a class="btn primary" href="#boot">▶ 从启动链路开始</a>
+    <a class="btn" href="#graph">直接看依赖图</a>
+    <a class="btn" href="#catalog">查插件清单</a>
+  </div>
+</header>
+
+<section id="overview" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">01 / 全景</div>
+    <h2>三层 Cordis 运行时 + 一个浏览器插件宿主</h2>
+    <p>同一个 <code>Runtime</code> 类被实例化三次，作用域完全不同：进程级常驻、服务级随 HTTP 服务启停、任务级每个任务一份且用完即焚。浏览器端另有一套独立的轻量插件宿主，只通过 HTTP / WebSocket 与后端通信。</p>
+  </div>
+  <div class="stage" data-player="overview"></div>
+  <div class="grid c3" style="margin-top:16px">
+    <div class="card"><h4><span class="n">进程级</span>Application Runtime</h4><p>在 <b>cli.py</b> 里创建，读 <b>~/.kkbot/plugins.yaml</b>。装 11 个应用级插件，负责配置、模型工厂、会话存储、插件管理、日志与依赖观测。它只负责把 <b>server</b> 服务交出去。</p></div>
+    <div class="card"><h4><span class="n">服务级</span>Web Server Runtime</h4><p>变量名 <b>app_scope</b>，在 <b>create_app()</b> 里创建，挂在 aiohttp 的 <b>on_startup</b>。装 <b>SERVER_PLUGINS</b> 共 16 个：收件箱、消息处理、发件箱、审批、提问、调度、工作台、产物、KKApps、创作、进化…</p></div>
+    <div class="card"><h4><span class="n">任务级</span>Task Runtime</h4><p>在 <b>run_agent()</b> 里创建，<b>Environment + 28 个能力插件 + Trace = 30 个 Fiber</b>。<b>finally</b> 里 <b>runtime.close()</b>，任务之间零共享状态，可安全并发。</p></div>
+    <div class="card"><h4><span class="n">浏览器</span>PluginRuntime</h4><p><b>webui/core/runtime.js</b>，约 60 行。<b>main.js</b> 里有一份显式清单，23 个前端插件按 <b>inject</b> 顺序启动，<b>ctx.slot()</b> 往 <b>data-slot</b> 插槽挂 DOM。不支持热卸载。</p></div>
+    <div class="card"><h4><span class="n">契约</span>inject / provides</h4><p>插件用类属性声明「我要哪些服务」「我给哪些服务」。<b>Context.get()</b> 只允许读已声明的，<b>Context.provide()</b> 只允许写已声明的，且一个服务全局只能有一个提供方。</p></div>
+    <div class="card"><h4><span class="n">状态</span>Result 而非可变对象</h4><p>节点返回 <b>Result(set=…, append=…)</b>，由 <b>apply_result()</b> 合并进任务共享状态。插件拿不到状态的裸引用，改了什么、追加了什么都在轨迹里留痕。</p></div>
+  </div>
+</section>
+
+<section id="boot" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">02 / 启动</div>
+    <h2>从 <code>kkbot start</code> 到浏览器可用</h2>
+    <p>整条链路只有 12 帧。注意最后一步：CLI 不认识 aiohttp、不认识路由、不认识 WebUI —— 它只是 <code>get_service('server')</code> 拿到一个可调用对象并传入端口。换成别的 server 插件，CLI 一行都不用改。</p>
+  </div>
+  <div class="stage" data-player="boot"></div>
+</section>
+
+<section id="registry" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">03 / 注册表</div>
+    <h2>一个插件在挂载之前要过几道关</h2>
+    <p><code>load_plugin_registry()</code> 只导入、不激活；<code>validate_plugins()</code> 在<b>任何插件拿到资源之前</b>做完全部静态检查。任何一条不过，进程直接退出，不会出现「一半插件跑起来了」的状态。</p>
+  </div>
+  <div class="stage" data-player="registry"></div>
+</section>
+
+<section id="lifecycle" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">04 / 生命周期</div>
+    <h2>Fiber 状态机：装载、卸载、热插拔</h2>
+    <p>每个插件对应一个 Fiber。<code>mount()</code> 反复扫描「依赖已齐」的 PENDING Fiber 并激活；<code>unmount()</code> 先拆掉所有传递性消费者，把它们退回 PENDING，等提供方回来再自动重启。清理函数严格 LIFO。</p>
+  </div>
+  <div class="stage" data-player="lifecycle"></div>
+</section>
+
+<section id="messaging" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">05 / 消息总线</div>
+    <h2>一次对话的一生：inbox → processor → agent → outbox</h2>
+    <p>会话是一条串行泳道（lane），同一会话内消息按序消费，不同会话并发。任务事件先落 SQLite 拿到 <code>event_seq</code>，再推给订阅了这个 run_id 的连接；断线重连用 <code>resume</code> + 游标补发，再接实时流。</p>
+  </div>
+  <div class="stage" data-player="messaging"></div>
+</section>
+
+<section id="loop" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">06 / 任务循环</div>
+    <h2>ReAct 循环内部：gate → llm → route → tool</h2>
+    <p>编排插件按固定顺序跑 8 个节点：先并行不了、但会依次加载 Prompt / Memory / Skills / Tools，再组装上下文，然后进入循环。循环里每一轮都是「闸门 → 模型 → 路由 → 工具」，路由判定没有工具调用就收尾。工具批次指纹连续 3 次结果不变会被强制停机。</p>
+  </div>
+  <div class="stage" data-player="loop"></div>
+</section>
+
+<section id="graph" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">07 / 依赖图</div>
+    <h2>服务流向：箭头从提供方指向使用方</h2>
+    <p>这是任务运行时的真实依赖图，数据来自 <code>Runtime.snapshot()</code> 的 <code>edges</code>。注意它表达的是<b>依赖</b>而不是执行顺序 —— 真正的执行顺序由 <code>orchestrator</code> 和 <code>loop</code> 决定。点「逐帧」可以看到激活次序。</p>
+  </div>
+  <div class="stage" data-player="graph"></div>
+  <div class="glegend"><b><i class="a"></i>被使用的服务边</b><b><i class="v"></i>提供方节点</b><b><i></i>未激活</b></div>
+</section>
+
+<section id="catalog" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">08 / 清单</div>
+    <h2>全部插件一览</h2>
+    <p>可搜索、可切换作用域。名称取自插件类的 <code>name</code>，服务取自 <code>inject</code> / <code>provides</code>。</p>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <input class="filter" id="q" placeholder="搜索插件名 / 服务 / 目录…" autocomplete="off">
+      <div class="ctrls" id="scopebtns"></div>
+      <span class="count" id="cnt"></span>
+    </div>
+    <div class="scroll"><table class="tbl"><thead><tr>
+      <th style="width:170px">插件 name</th><th style="width:96px">作用域</th><th style="width:230px">inject</th>
+      <th style="width:230px">provides</th><th>职责</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</section>
+
+<section id="events" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">09 / 事件</div>
+    <h2>插件之间不 import，用事件解耦</h2>
+    <p><code>ctx.on(event, fn)</code> 注册监听，监听器随 Fiber 一起清理，不需要手动注销。三种派发方式覆盖不同场景。</p>
+  </div>
+  <div class="grid c3">
+    <div class="card"><h4><span class="n">serial</span>顺序 await</h4><p>按注册顺序逐个 await，收集返回值数组。用于 <b>context.guidance</b>（各插件贡献系统提示片段）、<b>skills.sources</b>、<b>tool.finished</b>。</p></div>
+    <div class="card"><h4><span class="n">parallel</span>并发 gather</h4><p><b>asyncio.gather(return_exceptions=True)</b>，有异常聚合成 <b>CleanupError</b> 抛出。用于互不依赖的并发贡献。</p></div>
+    <div class="card"><h4><span class="n">waterfall</span>责任链</h4><p>每个监听器收到 <b>next()</b>，可以改写后继续传递，也可以短路。<b>next()</b> 重复调用会报错。用于 <b>context.project</b> 原位投影模型请求。</p></div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-head"><h3>事件与 WebSocket 协议</h3><span class="tag">cordis events · ws frames</span></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th style="width:230px">名称</th><th style="width:110px">类型</th><th>说明</th></tr></thead><tbody id="evtrows"></tbody></table></div>
+  </div>
+</section>
+
+<section id="extend" class="reveal">
+  <div class="sec-head">
+    <div class="kicker">10 / 扩展</div>
+    <h2>加一个插件，需要动几个文件</h2>
+    <p>以「加一个新工具」为例，最短路径是 1 个新文件 + 1 行清单。</p>
+  </div>
+  <div class="grid c2">
+    <div class="panel">
+      <div class="panel-head"><h3>① 写插件类</h3><span class="tag">kkbot/plugins/agent/tools/my_tool/main.py</span></div>
+      <div style="padding:14px"><pre class="code"><span class="k">from</span> ....base <span class="k">import</span> BuiltinPlugin
+<span class="k">from</span> ...environment <span class="k">import</span> ENVIRONMENT
+
+<span class="k">class</span> <span class="f">MyToolPlugin</span>(BuiltinPlugin):
+    name = <span class="s">'my-tool'</span>              <span class="c"># 必须等于注册表 key</span>
+    inject = (ENVIRONMENT, <span class="s">'tool.registry'</span>)
+    provides = ()                  <span class="c"># 不提供服务就留空</span>
+
+    <span class="k">def</span> <span class="f">setup</span>(self, ctx):
+        config, _ = ctx.get(ENVIRONMENT)
+        registry = ctx.get(<span class="s">'tool.registry'</span>)
+        registry.register(
+            <span class="s">'my_tool'</span>, <span class="s">'这个工具做什么'</span>,
+            {<span class="s">'type'</span>: <span class="s">'object'</span>, <span class="s">'properties'</span>: {}, <span class="s">'additionalProperties'</span>: False},
+            handler, parallel_safe=<span class="k">True</span>)</pre></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>② 登记进组合</h3><span class="tag">kkbot/plugins/agent/composition.py</span></div>
+      <div style="padding:14px"><pre class="code"><span class="k">from</span> .tools.my_tool <span class="k">import</span> MyToolPlugin
+
+DEFAULT_PLUGINS = (
+    ..., ToolsPlugin, MyToolPlugin, <span class="c"># ← 加这一行</span>
+    ..., OrchestratorPlugin,
+)
+
+<span class="c"># 应用级插件则写进 ~/.kkbot/plugins.yaml：</span>
+<span class="c">#   my-tool:</span>
+<span class="c">#     enabled: true</span>
+<span class="c">#     entry: my_pkg.plugin.main:MyToolPlugin</span>
+<span class="c">#     config: {limit: 10}</span>
+
+<span class="c"># ③ 可选：插件包内放 config.yaml 作为默认配置，</span>
+<span class="c">#    注册表里的 config 会深合并覆盖它。</span></pre></div>
+    </div>
+  </div>
+  <div class="grid c2" style="margin-top:16px">
+    <div class="callout"><b>替换能力不用改代码。</b><code>run_agent(..., plugins=..., plugin_configs=...)</code> 可以整组换掉任务能力集合；测试里就是这么注入假模型的。</div>
+    <div class="callout v"><b>热插拔只对非内置开放。</b><code>plugin-manager</code> 会拒绝启停 <code>kkbot.plugins.*</code> 入口的内置插件；外部插件通过 <code>ctx.mount()</code> / <code>ctx.unmount()</code> 动态装卸，配置文件用临时文件 + <code>os.replace</code> 原子写回。</div>
+  </div>
+  <div class="grid c3" style="margin-top:16px">
+    <div class="card"><h4><span class="n">坑 1</span>setup 里不能再 mount</h4><p>生命周期操作不可重入，<b>_guard()</b> 会抛 <b>Recursive lifecycle operations are not supported</b>。需要动态装卸请走服务调用，别在 setup 里做。</p></div>
+    <div class="card"><h4><span class="n">坑 2</span>provide 必须与声明一致</h4><p><b>setup()</b> 结束后会比对 <b>_provided</b> 和类属性 <b>provides</b>，少给或多给都会让该 Fiber 变 FAILED 并回滚清理。</p></div>
+    <div class="card"><h4><span class="n">坑 3</span>inject 与 provides 不能重叠</h4><p>静态校验直接拒绝同名服务既被依赖又被提供，避免自环。<b>name</b> 也必须匹配 <b>[a-z0-9]+(-[a-z0-9]+)*</b>。</p></div>
+  </div>
+</section>
+
+<footer>
+  <p>本页所有事实来自仓库源码：<span class="mono">kkbot/cordis.py</span> · <span class="mono">kkbot/cli.py</span> · <span class="mono">kkbot/plugins/loader.py</span> · <span class="mono">kkbot/plugins/server/composition.py</span> · <span class="mono">kkbot/plugins/agent/composition.py</span> · <span class="mono">kkbot/plugins/agent/service.py</span> · <span class="mono">kkbot/plugins/server/websocket.py</span> · <span class="mono">kkbot/plugins/messaging/*</span> · <span class="mono">webui/core/runtime.js</span>，并对照 <span class="mono">ARCHITECTURE.md</span> 与 <span class="mono">README.md</span> 校准术语。</p>
+  <p>纯静态单文件，无外部依赖、无网络请求，可直接双击打开或离线分发。</p>
+</footer>
+</div>
+
+<script id="data">
+/* ───────── 全部数据来自仓库源码核对 ───────── */
+
+const STATS = [
+  ['3','个 Cordis Runtime 实例'],['11','应用级插件'],['16','Web Server 插件'],
+  ['30','任务级 Fiber'],['23','浏览器插件'],['6','事件派发原语']
+];
+
+/* ── 01 全景 ── */
+const P_OVERVIEW = {
+  title:'运行时拓扑', sub:'kkbot/cordis.py · Runtime()', kind:'runtimes',
+  nodes:[
+    {k:'app', b:'APP', h:'Application Runtime', m:'cli.py: start() → Runtime()',
+     s:'进程级 · 读 ~/.kkbot/plugins.yaml', c:'11 插件'},
+    {k:'server', b:'SRV', h:'Web Server Runtime', m:'server/websocket.py: app_scope',
+     s:'服务级 · aiohttp on_startup 挂载', c:'16 插件'},
+    {k:'task', b:'TSK', h:'Task Runtime', m:'agent/service.py: run_agent()',
+     s:'任务级 · 每个任务一份，finally 关闭', c:'30 Fiber'},
+    {k:'web', b:'WEB', h:'Browser PluginRuntime', m:'webui/core/runtime.js',
+     s:'浏览器级 · 只走 HTTP / WebSocket', c:'23 插件'}
+  ],
+  steps:[
+    {on:['app'],h:'同一个类，四种作用域',d:'Runtime 类本身不关心里层数，它只管 Fiber、服务表和监听器。kkbot 把它实例化了三次，每次的插件集合完全不同。',chips:[['code','kkbot/cordis.py']],
+     code:'class Runtime:\n    _fibers: dict[str, Fiber]\n    _services: dict[str, tuple[Fiber, Any]]\n    _listeners: dict[str, list[tuple[Fiber, Callable]]]'},
+    {on:['app'],done:['app'],h:'① 应用级：常驻，最薄',d:'只装 11 个插件。它的唯一产出是一个叫 server 的服务 —— 一个 partial(serve, …)。配置、模型工厂、会话存储、插件管理、日志、依赖观测都在这里，供 server 闭包捕获。',
+     chips:[['svc','server'],['svc','settings'],['svc','model'],['svc','session.store'],['svc','plugin.manager'],['svc','plugin.inspection']]},
+    {a:0,on:['server'],h:'↓ 交接给服务级',d:'CLI 拿到 server 服务并调用它，aiohttp 的 create_app() 内部新建第二个 Runtime，命名为 app_scope。应用级插件从此不再参与请求处理。',
+     code:'# server/main.py\nctx.provide("server", partial(serve,\n    store=ctx.get("settings"),\n    model_factory=ctx.get("model"),\n    agent_run=ctx.get("agent"),\n    session_factory=ctx.get("session.store"), ...))'},
+    {on:['server'],done:['app','server'],h:'② 服务级：随 HTTP 服务启停',d:'16 个插件通过构造函数注入宿主对象（workspace / sessions / execute / lanes / model_factory…），在 on_startup 里挂载，on_cleanup 里整体 close。消息总线、审批、提问、调度、工作台都活在这一层。',
+     chips:[['svc','message.inbox'],['svc','message.processor'],['svc','message.outbox'],['svc','approval.broker'],['svc','question.broker'],['svc','task.scheduler'],['svc','web.workbench']]},
+    {a:1,on:['task'],h:'↓ 每个任务一个全新运行时',d:'一条消息被消费时，run_agent() 新建第三个 Runtime，装 30 个 Fiber，跑完在 finally 里 close()。任务之间不共享任何 Python 对象，因此并发任务天然隔离。',
+     code:'# agent/service.py\nruntime = Runtime()\nenvironment_cls, *capabilities, trace_cls = task_plugin_classes(plugins)\ninstances = [environment, *create_plugins(capabilities, plugin_configs), trace_cls({})]\nawait mount_plugins(runtime, instances)\n...\nfinally:\n    await runtime.close()'},
+    {on:['task'],done:['app','server','task'],h:'任务级插件从哪来',d:'composition.py 里一个 28 项的元组就是默认能力集合；Environment 在最前提供宿主对象，Trace 在最后提供轨迹。传 plugins= 参数即可整组替换。',
+     chips:[['code','agent/composition.py'],['n','DEFAULT_PLUGINS (28)'],['n','+ EnvironmentPlugin'],['n','+ TracePlugin']]},
+    {a:2,on:['web'],h:'↓ 浏览器是另一套内核',d:'webui/core/runtime.js 约 60 行，是 Cordis 思路的极简移植：按 inject 找可启动的插件、ctx.get / ctx.provide、ctx.slot 往 data-slot 挂 DOM。它和 Python 插件之间只有 HTTP / WebSocket。',
+     code:'// webui/main.js — 显式清单，只执行随包发布的可信代码\nconst runtime = new PluginRuntime({dom});\nruntime.start([navigation, flow, settings, general, models,\n  inspection, pluginSettings, help, sessions, messageRenderer, ...])'},
+    {on:[],done:['app','server','task','web'],h:'为什么要分三层',d:'作用域即生命周期。服务重启时未完成任务标记中断、任务结束即释放资源、断线只掉订阅不杀任务 —— 这些语义都来自「谁持有这个 Runtime」。',
+     chips:[['warn','递归 mount/unmount 被 _guard() 禁止'],['n','三层互不共享 Python 对象']]}
+  ]
+};
+
+/* ── 02 启动 ── */
+const P_BOOT = {
+  title:'启动链路', sub:'kkbot/cli.py · 12 帧', kind:'pipe',
+  nodes:[
+    ['cli','kkbot start --port 8765','pyproject: [project.scripts]'],
+    ['log','configure_logging()','observability/logging'],
+    ['rt','Runtime()','Application Runtime'],
+    ['init','paths.initialize()','~/.kkbot/'],
+    ['reg','load_plugin_registry()','~/.kkbot/plugins.yaml'],
+    ['val','validate_plugins()','静态全量校验'],
+    ['mount','mount_plugins()','逐个 setup(ctx)'],
+    ['ready','ensure_ready()','无 pending / failed'],
+    ['get','get_service("server")','唯一的硬编码知识'],
+    ['aio','serve(port)','aiohttp 监听'],
+    ['up','on_startup → start_services()','app_scope +16'],
+    ['ui','GET / → index.html','main.js +23']
+  ],
+  steps:[
+    {n:'cli',h:'入口只是 console script',d:'pyproject 把 kkbot 指向 kkbot.cli:main。argparse 有 start / agent-serve / plugin add / app validate 四个子命令。',
+     code:'[project.scripts]\nkkbot = "kkbot.cli:main"'},
+    {n:'log',c:'kkbot start',h:'先把日志立起来',d:'日志插件挂载时会再按用户配置重配一次；这里提前调用是为了让「挂载之前」的输出也有格式。loguru 输出，按插件配色，并桥接标准库 logging。',
+     chips:[['code','if args.command in {"start","agent-serve"}: configure_logging()']]},
+    {n:'rt',c:'asyncio.run(start(port))',h:'建一个空的运行时',d:'此刻运行时里什么都没有：没有服务、没有监听器。整个进程的能力将完全由后面的注册表决定。',
+     code:'async def start(port):\n    runtime = Runtime()'},
+    {n:'init',c:'start()',h:'首次运行落盘用户目录',d:'创建 ~/.kkbot 的 data / workspace / apps 目录，把内置 plugins.yaml 模板和 system_prompt.md 复制出去。_write_new 用 O_EXCL 独占创建，绝不覆盖用户已有文件。',
+     chips:[['svc','AppPaths'],['n','settings.yaml'],['n','plugins.yaml'],['warn','mode 0600 / 目录 0700']]},
+    {n:'reg',c:'paths.plugins',h:'读注册表，只导入不激活',d:'遍历 plugins 表，enabled:false 直接跳过（内置的 tool-catalog 就是关闭状态）。entry 必须是恰好一个冒号的 module:Class。导入 Python 模块 ≠ 挂载插件。',
+     code:'entries = document.get("plugins", {})\nif not entry["enabled"]: continue\nif not isinstance(reference, str) or reference.count(":") != 1:\n    raise PluginError(f"{name}: entry must be a module:class reference")'},
+    {n:'val',c:'未激活实例',h:'拿到资源之前先全量校验',d:'名称正则、版本可解析、api_version 必须是 "1"、inject/provides 是去重的非空字符串元组、两者不重叠、config_schema 是合法的 Draft202012 schema。',
+     chips:[['warn','任何一条不过 → 进程直接退出']]},
+    {n:'mount',c:'validate_plugins',h:'按依赖顺序激活',d:'mount() 内部反复扫描「依赖已全部就绪」的 PENDING Fiber 并调用其 setup()。所以注册表里的书写顺序不重要，拓扑决定次序。',
+     code:'while True:\n    ready = next((f for f in self._fibers.values()\n        if f.state == State.PENDING\n        and all(n in self._services for n in f.requires)), None)\n    if ready is None: return\n    await ready.plugin.setup(Context(self, ready))'},
+    {n:'ready',c:'mount()',h:'不允许「半启动」',d:'ensure_ready() 检查没有 PENDING 也没有 FAILED 的 Fiber，否则抛出 PluginError 并列出缺哪些服务。不会出现端口开了但能力残缺的服务。',
+     code:'def ensure_ready(self):\n    pending = self.pending()\n    failed = [f.name for f in self._fibers.values() if f.state == State.FAILED]\n    if pending or failed:\n        raise PluginError(f"Plugins not ready: ...")'},
+    {n:'get',c:'ensure_ready()',h:'CLI 唯一知道的服务名',d:'整个 cli.py 里只出现一次服务名。它不知道 aiohttp、不知道路由表、不知道 WebUI 长什么样 —— 这就是插件化的全部意义。',
+     code:'await runtime.get_service("server")(port)'},
+    {n:'aio',c:'get_service("server")',h:'server 服务是个 partial',d:'ServerPlugin.setup() 把 settings / model / agent / session.store / plugin.inspection / plugin.manager / web.discussions 全塞进 functools.partial 再 provide 出去。',
+     chips:[['svc','server'],['n','config: {logo: "…svg|png"}']]},
+    {n:'up',c:'partial(serve, …)',h:'第二个运行时上线',d:'aiohttp 触发 on_startup，start_services() 遍历 SERVER_PLUGINS，用构造参数注入宿主对象后逐个挂进 app_scope，然后 ensure_ready()。',
+     code:'for plugin, keys in SERVER_PLUGINS.items():\n    await app_scope.mount(plugin({}, **{k: arguments[k] for k in keys}))\napp_scope.ensure_ready()'},
+    {n:'ui',c:'on_startup',h:'浏览器端自己再装一轮',d:'GET / 返回 index.html，main.js 启动 23 个前端插件；它们通过 /api/* 和 /ws 与后端通信，不能直接调用 Python 服务。',
+     chips:[['n','静态资源走白名单 FILES 表'],['warn','同源校验：Host + Origin'],['warn','/core/ 与 /plugins/ 只允许 .js']]}
+  ]
+};
+
+/* ── 03 注册表关卡 ── */
+const P_REGISTRY = {
+  title:'注册与校验', sub:'kkbot/plugins/loader.py · 12 道关', kind:'pipe',
+  nodes:[
+    ['yaml','~/.kkbot/plugins.yaml','read_mapping()'],
+    ['en','enabled 必须是布尔','false → skip'],
+    ['ent','entry = module:Class','恰好一个冒号'],
+    ['ret','RETIRED_PLUGIN_ENTRIES','跳过已废弃'],
+    ['imp','import_module + getattr','canonical_module 兼容旧包名'],
+    ['sub','issubclass(Plugin)','cls.name == 注册表 key'],
+    ['cfg','config.yaml 默认值','与 overrides 深合并'],
+    ['inj','旧注册表补齐内置','logging/inspection/session/…'],
+    ['ver','version + api_version','packaging.Version / "1"'],
+    ['dup','服务唯一提供方','providers 表查重'],
+    ['topo','拓扑排序查环','循环依赖直接报错'],
+    ['ok','返回实例列表','尚未挂载']
+  ],
+  steps:[
+    {n:'yaml',h:'YAML 优先，TOML 兼容',d:'read_mapping() 同时支持新的 YAML 和旧的 plugins.toml（Python &lt; 3.11 用 tomli）。旧包路径通过 _legacy_imports 的映射解析到迁移后的模块，用户配置无需迁移。'},
+    {n:'en',c:'read_mapping',h:'enabled 是硬布尔',d:'不是 bool 就报错，缺字段也报错 —— 不接受「truthy」。内置的 tool-catalog 就是 enabled: false，注册表里留着但不实例化。',
+     code:'if not isinstance(entry.get("enabled"), bool):\n    raise PluginError(f"{name}: enabled must be a boolean")\nif not entry["enabled"]: continue'},
+    {n:'ent',c:'enabled',h:'entry 的格式契约',d:'module:Class，恰好一个冒号。省略 :Class 时要求模块导出名为 Plugin 的类 —— 项目里大量模块用 main.py 加 __init__.py 的 re-export 满足这一点。'},
+    {n:'ret',c:'entry',h:'退役插件静默跳过',d:'老注册表里可能还留着已删除的 baidu_search 条目。RETIRED_PLUGIN_ENTRIES 用规范化后的 entry 做匹配，命中就 continue，而不是让老用户启动失败。'},
+    {n:'imp',c:'未退役',h:'导入，但绝不激活',d:'resolve_plugin() 只做 import_module + getattr。注释写得很清楚：Importing never activates the plugin。真正的激活在 mount_plugins()。'},
+    {n:'sub',c:'import_module',h:'双重身份校验',d:'必须继承 Plugin；类属性 name 必须等于注册表的 key。所以你不能把 MyPlugin 挂在 my-tool 这个名字下 —— 名字就是契约。',
+     code:'if not issubclass(cls, Plugin): raise PluginError(f"{name}: plugin must inherit Plugin")\nif getattr(cls, "name", None) != name:\n    raise PluginError(f"{name}: entry name does not match registry ID")'},
+    {n:'cfg',c:'cls.name == key',h:'默认值来自插件自己',d:'从插件包里读 config.yaml（找不到再试 config.toml），和注册表里的 config 做递归深合并，然后立刻用 Draft202012Validator 校验，最后才构造实例。',
+     code:'defaults = read_mapping(config_path)\ninstances.extend(create_plugins([cls], {name: _merge_config(defaults, overrides)}))'},
+    {n:'inj',c:'config 深合并',h:'向前兼容的自动补齐',d:'如果注册表里有 server 但缺 logging / inspection / session / plugin-manager / discussion，就自动补上。老配置不改也能跑，且彩色 sink 不丢。',
+     chips:[['warn','只在缺项时补，不覆盖用户显式配置']]},
+    {n:'ver',c:'内置补齐',h:'版本与 API 版本',d:'version 必须能被 packaging.Version 解析；api_version 必须严格等于字符串 "1"。这是给未来插件接口大版本升级预留的闸门。'},
+    {n:'dup',c:'version / api',h:'一个服务只能有一个提供方',d:'遍历所有插件建 providers 表，同一个服务名被两个插件 provide 就报错。同时禁止 inject 与 provides 重叠，从根上排除自环。',
+     code:'if set(inject) & set(plugin.provides):\n    raise PluginError(f"{name}: required and provided services overlap")'},
+    {n:'topo',c:'providers 查重',h:'最后一关：查环',d:'反复挑出「inject 已全部被满足」的插件并标记其 provides 为已解析。某一轮挑不出任何插件，说明剩下的全是循环依赖，报错时列出全部名字。',
+     code:'ready = [p for p in remaining if set(inj(p)) <= resolved]\nif not ready:\n    raise PluginError(f"Circular plugin dependencies: {[p.name for p in remaining]}")'},
+    {n:'ok',c:'无环',h:'返回实例，等待挂载',d:'load_plugin_registry() 到此结束，返回一堆未激活的插件实例。mount_plugins() 会再 validate 一次（防止绕过），然后逐个 mount，最后 ensure_ready()。',
+     code:'async def mount_plugins(runtime, plugins):\n    validate_plugins(plugins)\n    for plugin in plugins:\n        await runtime.mount(plugin)\n    runtime.ensure_ready()'}
+  ]
+};
+
+/* ── 04 生命周期 ── */
+const P_LIFECYCLE = {
+  title:'Fiber 状态机', sub:'kkbot/cordis.py · mount / unmount / close', kind:'fibers',
+  states:['pending','loading','active','unloading','disposed'],
+  rows:['settings','model','server','plugin-manager'],
+  steps:[
+    {f:{},h:'Fiber：插件在运行时里的化身',d:'mount() 先做参数校验（name 非空、setup 可调用、requires 是字符串序列、无重复、无重名），然后建 Fiber 塞进 _fibers，状态 pending。',
+     code:'@dataclass(eq=False)\nclass Fiber:\n    name: str; plugin: Plugin; requires: tuple[str, ...]\n    state: State = State.PENDING\n    error: BaseException | None = None\n    _cleanups: list[Callable] = ...\n    _provided: set[str] = ...'},
+    {f:{settings:1},note:'依赖为空 → 立即可激活',h:'loading：拿到一个受限的 Context',d:'_activate_ready() 挑出第一个依赖全齐的 Fiber，置 loading，然后 await plugin.setup(Context(self, fiber))。',
+     chips:[['code','State.LOADING']]},
+    {f:{settings:2},note:'provide("settings", SettingsStore)',h:'active：setup 里注册的能力生效',d:'Context 是插件作用域的：get() 只允许读 inject 里声明过的服务，provide() 只允许写 provides 里声明过的服务，越界直接抛 PluginError。',
+     code:'def get(self, name):\n    if name not in self._fiber.requires and name not in self._fiber._provided:\n        raise PluginError(f"{name}: undeclared service dependency")'},
+    {f:{settings:2,model:1},note:'inject = ("settings",)',h:'model 的依赖被满足了',d:'同一个 while 循环继续扫描。settings 已 active 并 provide 了 settings，于是 model 从 pending 变 loading。注册表顺序完全不影响这个次序。'},
+    {f:{settings:2,model:2},note:'setup 结束时比对 _provided == provides',h:'少给或多给都算失败',d:'setup 返回后，运行时比对实际 provide 的集合与类属性声明的 provides。不一致就抛错 —— 声明即契约，不允许「视情况提供」。',
+     code:'declared = getattr(ready.plugin, "provides", None)\nif declared is not None and ready._provided != set(declared):\n    raise PluginError(f"{ready.name}: provided services differ from declaration")'},
+    {f:{settings:2,model:2,server:1},note:'inject 有 7 项，全部就绪才激活',h:'server 是这条链的终点',d:'它 inject settings / model / agent / plugin.inspection / session.store / plugin.manager / web.discussions，全部满足后才 setup，把 partial(serve, …) provide 成 server。'},
+    {f:{settings:2,model:2,server:2,'plugin-manager':1},note:'它 inject plugin.manager，也持有 ctx',h:'热插拔能力来自 ctx.mount / ctx.unmount',d:'plugin-manager 拿到 Context 后，把 mount/unmount 包成服务对外暴露。启用外部插件时先写临时文件、试装载，成功才 os.replace 原子替换配置。',
+     code:'candidates = load_plugin_registry(temporary)\nplugin = next(p for p in candidates if p.name == name)\ntry:\n    await ctx.mount(plugin)\n    if name in ctx.pending(): raise PluginError("插件依赖尚未就绪")\nexcept BaseException:\n    if any(p["name"] == name for p in ctx.snapshot()["plugins"]):\n        await ctx.unmount(name)\n    raise'},
+    {f:{settings:2,model:3,server:3,'plugin-manager':3},note:'先拆传递性消费者，全部退回 pending',h:'unmount("model")：消费者先走',d:'运行时反复计算「依赖的提供方在受影响集合里」的 active Fiber，直到收敛；然后按叶子优先清理，每个消费者状态回退到 PENDING —— 不是 DISPOSED，它们还在 _fibers 里等着。',
+     code:'while True:\n    extra = {f for f in self._fibers.values() if f.state == State.ACTIVE\n        and f not in affected\n        and any(self._services.get(d, (None,))[0] in affected for d in f.requires)}\n    if not extra: break\n    affected.update(extra)'},
+    {f:{settings:2,model:4,server:0,'plugin-manager':0},note:'清理函数 LIFO：后注册的先执行',h:'提供方本体最后拆',d:'_cleanup() 从 _cleanups 尾部弹出逐个 await（同步异步都支持）。provide() 注册的移除函数也在其中，所以服务表会随之干净。',
+     code:'while fiber._cleanups:\n    cleanup = fiber._cleanups.pop()\n    await _await(cleanup())'},
+    {f:{settings:2,model:2,server:1,'plugin-manager':1},note:'model 重新 active → 消费者自动重启',h:'提供方回来了',d:'重新 mount 后 _activate_ready() 再次扫描，之前退回 PENDING 的 server 和 plugin-manager 自动重新 setup。消费者「消失时挂起、回来时重启」是运行时的内建语义。',
+     chips:[['warn','清理出错不吞异常，聚合成 CleanupError 抛出'],['warn','生命周期不可重入：_guard()']]},
+    {f:{settings:4,model:4,server:4,'plugin-manager':4},note:'close()：叶子优先，逐个 disposed',h:'优雅退出',d:'close() 反复找「没有别的 active 插件依赖我」的叶子 Fiber 先拆，找不到叶子说明存在循环，记一条错误后跳出。全部拆完清空 _fibers 并置 _closed。',
+     code:'leaf = next((f for f in active if not any(\n    other is not f and any(self._services.get(d,(None,))[0] is f\n    for d in other.requires) for other in active)), None)\nif leaf is None:\n    errors.append(PluginError("Circular active service dependencies")); break'}
+  ]
+};
+
+/* ── 05 消息总线 ── */
+const P_MSG = {
+  title:'一次对话的一生', sub:'messaging/* · server/websocket.py', kind:'pipe',
+  nodes:[
+    ['ws','WebSocket 帧 type:"run"','run_id 1–128 字符'],
+    ['val','validate_run()','拒绝保留命令'],
+    ['proc','processor.submit()','构造 RunControls'],
+    ['sess','sessions.start()','SQLite 落库'],
+    ['lane','inbox lane 排队','容量 16'],
+    ['cons','consume()','lane.lock 串行'],
+    ['hist','history_before()','读检查点再回放'],
+    ['agent','run_agent()','新任务运行时'],
+    ['evt','emit → append_event()','拿到 event_seq'],
+    ['bus','outbox 路由','按 run_id 扇出'],
+    ['send','ws.send_json()','单发送协程'],
+    ['term','终止事件','unsubscribe']
+  ],
+  steps:[
+    {n:'ws',h:'一条连接，多个任务',d:'每个 WebSocket 有自己的局部 Outbox 和 subscriptions 表。run_id 校验长度与字符集；type 支持 run / resume / cancel / user_answer / approval_decision / update_run_settings / app_preview_result。',
+     chips:[['n','connection_lane = object()']]},
+    {n:'val',c:'帧到达',h:'入口先过三道',d:'prompt 非空、history ≤ 24 条且角色只有 user/assistant、reject_chat_command() 拒绝把 clear/new/compact 这类保留命令当普通聊天发。',
+     code:'MAX_MESSAGE = 524288   # 512 KiB\napp = web.Application(middlewares=[local_only], client_max_size=29*1024*1024)'},
+    {n:'proc',c:'validate_run',h:'运行选项被冻结成 controls',d:'构造 RunOptions(model, model_id, reasoning_effort, execution_mode) 放进 RunControls。任务执行中可以通过 update_run_settings 原子替换 —— 模型请求和上下文治理在每次请求开始时才读它。',
+     chips:[['n','execution_mode: safe | ask | auto'],['n','agent_mode: react | plan'],['n','task_mode: general | research | code']]},
+    {n:'sess',c:'RunControls',h:'有会话才持久化',d:'sessions.start() 记录 prompt、model_id、workdir、agent_mode、task_mode 和文件引用快照，run_id 加入 persisted 集合。无会话 ID 的临时任务不落库，随连接关闭。'},
+    {n:'lane',c:'sessions.start',h:'会话 = 一条串行泳道',d:'每个 session_id 一个 SessionLane（lock + count），容量 16。同会话内消息按序消费，不同会话并发。maintain_session() 要求会话完全空闲才能开始 clear / compact。',
+     code:'lane = self.lanes.setdefault(key, SessionLane())\nadmitted = self.admissions.get(admission_scope, 0)\nif admitted >= self.capacity + 1: raise ValueError("消息队列已满，请稍后再制")'},
+    {n:'cons',c:'入队',h:'一个 asyncio task 一条消息',d:'consume() 里 async with lane.lock 保证串行；done_callback 负责从 tasks 和 admissions 里除名并释放 lane。取消就是 task.cancel()，没有额外的取消协议。',
+     code:'async def consume():\n    async with lane.lock:\n        try: await handler(message)\n        except Exception: log.exception("Inbox task failed run_id={}", run_id)\ntask = asyncio.create_task(consume()); task.add_done_callback(release)'},
+    {n:'hist',c:'lane.lock',h:'历史从会话重建',d:'history_before() 先读压缩检查点（记录覆盖到第几轮），再回放之后的任务。界面仍从原始任务记录渲染，模型看到的是压缩后的版本。',
+     chips:[['n','手动 compact 按输入预算分批摘要'],['n','Auto Compact 在 70% 预算时触发']]},
+    {n:'agent',c:'history_before',h:'进入任务运行时',d:'execute_agent() 组装 Config（workdir、trace_dir、execution_mode、approval、ask_user、task_mode、browser_preview…），调用 run_agent()。产物追踪在这里用 artifacts.track() 包住整段执行。',
+     code:'async with artifacts.track(workdir, emit, include_diffs=task_mode == "code"):\n    await run(publish)'},
+    {n:'evt',c:'execute_agent',h:'先落库，再广播',d:'MessageProcessor.emit() 对已持久化的任务先 append_event() 拿到时间戳和 event_seq，再包成 envelope 发布。round_checkpoint 和 plan_step_report 是内部事件，visible_event() 会返回 None 不发给前端。',
+     code:'stamp, seq = self.sessions.append_event(run_id, event)\nevent = {**event, "event_seq": seq}\nenvelope = visible_event({**event, "timestamp": stamp}, run_id, session_id)'},
+    {n:'bus',c:'append_event',h:'routed Outbox：按 run_id 扇出',d:'服务端的全局 Outbox 用 routed=True，没有队列，只有 subscribers 表；每个连接把自己的 publish_run 注册到对应 run_id 上。',
+     code:'def publish(self, event):\n    for publish in tuple(self._subscribers.get(event["run_id"], ())):\n        publish(event)'},
+    {n:'send',c:'publish',h:'断线不杀任务',d:'一个 send_events() 协程串行消费局部 Outbox 写 socket。resume 时先同步回放 events_after(cursor) 再 subscribe —— 中间不 await，保证不漏帧。',
+     code:'for event in sessions.events_after(run_id, cursor):\n    envelope = visible_event(event, run_id, session_id)\n    if envelope is not None: outbox.publish(envelope)\nif processor.session_ids.get(run_id) == session_id:\n    subscribe(run_id, session_id)\n    outbox.publish({"type": "attached", ...})'},
+    {n:'term',c:'send_json',h:'收尾分两种',d:'response / error / cancelled / interrupted 会触发 unsubscribe 并清掉 persisted、session_ids、controls。连接关闭时，只有无会话 ID 的任务才被 cancel —— 有会话的任务继续在服务端跑完。',
+     chips:[['warn','进程重启后未完成任务标记为 interrupted'],['n','任务队列在内存里，刷新页面继续执行']]}
+  ]
+};
+
+/* ── 06 任务循环 ── */
+const P_LOOP = {
+  title:'ReAct 循环', sub:'agent/orchestrator → loop → round_orchestrator → executor', kind:'loop',
+  lanes:[['gate','gate 闸门'],['llm','llm 模型'],['route','route 路由'],['tool','tool 工具']],
+  steps:[
+    {lane:'none',iter:0,prog:0,h:'编排插件：8 个节点，固定顺序',d:'orchestrator 按 inject 顺序拿到 8 个 node.* 服务依次执行，每步用 asyncio.wait_for(state.deadline - now) 卡总时限，并记录 duration_ms 进 node_runs。',
+     code:'inject = tuple(f"node.{n}" for n in\n  ("start","prompt","memory","skills","tools","context","execution","end"))\nprovides = ("agent.orchestrator",)',
+     tokens:{}},
+    {lane:'none',iter:0,prog:6,h:'上下文加载：四步顺序执行',d:'prompt 读基础指令，memory 取本次任务的记忆快照，skills 建技能目录，tools 建注册表。目前顺序执行，不并发。',
+     tokens:{gate:[['prompt','v'],['memory','v'],['skills','v'],['tools','v']]},
+     chips:[['svc','node.prompt'],['svc','node.memory'],['svc','node.skills'],['svc','node.tools']]},
+    {lane:'gate',iter:1,prog:12,h:'gate：三闸门',d:'cancelled / deadline / iteration ≥ max_iterations 任一命中就 route="stop"，否则 iteration+1 并 route="continue"。默认上限 1000 轮、总时限 3 小时。',
+     code:'reason = ("cancelled" if s["cancelled"]\n          else "timeout" if time.monotonic() >= s["deadline"]\n          else "iteration_limit" if s["iteration"] >= config.max_iterations\n          else None)',
+     tokens:{gate:[['g1','a']]}},
+    {lane:'llm',iter:1,prog:24,h:'llm：先治理上下文，再请求模型',d:'node.llm 由 model 插件提供，调用前先过 context.prepare（预算与 Auto Compact）。流式增量以 model_delta 事件转发，kind 为 content 或 thinking。',
+     tokens:{gate:[['g1','a']],llm:[['#1','v']]},
+     chips:[['n','首个正文/思考/工具调用等待 25s'],['n','开始输出后读超时 120s 空闲']]},
+    {lane:'route',iter:1,prog:32,h:'route：只看两件事',d:'有 tool_calls 就严格校验每个 call（type/name/arguments/id 且 id 不重复）后 route="bash"；没有工具调用但有非空正文就 route="end" 并写入 final_answer。',
+     tokens:{gate:[['g1','a']],llm:[['#1','v']],route:[['→bash','a']]},
+     chips:[['warn','结构不合法 → status=failed']]},
+    {lane:'tool',iter:1,prog:46,h:'tool：校验 → 授权 → 执行',d:'ToolRegistry.invoke() 先用 Draft202012Validator 校验参数，再走授权。ask 模式弹卡片等用户；safe 模式只允许工作区沙箱内的 Bash；auto 直接放行。超时从授权完成后才开始计时。',
+     code:'if not config.approval: return "授权渠道不可用，工具未执行"\ndecision = await config.approval(details, config.workdir, reason)',
+     tokens:{gate:[['g1','a']],llm:[['#1','v']],route:[['→bash','a']],tool:[['bash','g'],['read_file','g']]},
+     chips:[['n','parallel_safe 的工具最多 4 个并发']]},
+    {lane:'gate',iter:2,prog:52,h:'落一个完整轮次的检查点',d:'只有工具调用与结果成对齐全时才发 round_checkpoint，这样任务被中断后能安全接回任意 provider。plan 模式下还会带上 step_id。',
+     tokens:{gate:[['g1','a'],['g2','a']],llm:[['#1','v']],route:[['→bash','a']],tool:[['bash','g'],['read_file','g']]},
+     chips:[['n','Persist only complete tool-call/result groups']]},
+    {lane:'llm',iter:2,prog:64,h:'第二轮：模型看到工具结果',d:'工具结果已 append 进 messages，gate 再次放行，进入第二次模型请求。selected_model(config, initial_model) 每轮重新读取，所以中途换模型下一轮就生效。',
+     tokens:{gate:[['g1','a'],['g2','a']],llm:[['#1','v'],['#2','v']],route:[['→bash','a']],tool:[['bash','g'],['read_file','g']]}},
+    {lane:'route',iter:2,prog:72,h:'反空转：工具批次指纹',d:'每轮把 (工具名, 参数指纹) 组成 batch，结果也做指纹。同一批次连续 3 次返回相同结果就强制停止，并把未执行的 assistant 消息从 messages 里弹出，避免污染历史。',
+     code:'batch = tuple((call["function"]["name"], fingerprint(call["function"]["arguments"]))\n              for call in calls)\nif repeats >= MAX_UNCHANGED_TOOL_BATCHES:   # 3\n    state.update(status="stopped", stop_reason="repeated_tool_batch")',
+     tokens:{gate:[['g1','a'],['g2','a']],llm:[['#1','v'],['#2','v']],route:[['→bash','a'],['guard','a']],tool:[['bash','g'],['read_file','g']]}},
+    {lane:'route',iter:3,prog:86,h:'create_plan 的交接点',d:'模型调用 create_plan 后，loop 的 take_plan() 拿到步骤，把 create_plan 工具从 tools 里摘掉，返回 route="plan"。循环就此退出，不自己执行步骤。',
+     code:'if steps := self.take_plan():\n    tools = [t for t in state["tools"] if t["function"]["name"] != CREATE_PLAN]\n    return Result(set={"submitted_plan": steps, "tools": tools}, route="plan")',
+     tokens:{gate:[['g1','a'],['g2','a'],['g3','a']],llm:[['#1','v'],['#2','v'],['#3','v']],route:[['→bash','a'],['→plan','a']],tool:[['bash','g'],['read_file','g'],['create_plan','a']]}},
+    {lane:'none',iter:3,prog:94,h:'strategy：交接给计划执行器',d:'agent-strategy 提供 node.execution。agent_mode 为 plan 或有 resume_plan 就直接走 plan_executor；ReAct 返回 route="plan" 时把同一任务交接过去，已有的 ReAct 工具记录继续作为上下文。',
+     code:'if state.get("agent_mode") == "plan" or state.get("resume_plan"):\n    return await plan(state)\nresult = await react(state)\nif result.route == "plan":\n    apply_result(state, result); return await plan(state)',
+     chips:[['n','planner 校验最多 12 步的依赖图'],['n','每步共享权限、时限与总迭代预算']]},
+    {lane:'none',iter:3,prog:100,h:'end：收尾，然后一切归零',d:'若停止原因是 iteration_limit 或 repeated_tool_batch，end 节点会额外发一次「不许再调工具」的纯文本总结请求。任务返回后 run_agent 的 finally 关闭 trace 并 runtime.close()。',
+     tokens:{gate:[['g1','a'],['g2','a'],['g3','a']],llm:[['#1','v'],['#2','v'],['#3','v'],['end','a']],route:[['→bash','a'],['→plan','a'],['→end','g']],tool:[['bash','g'],['read_file','g'],['create_plan','a']]}}
+  ]
+};
+
+/* ── 07 依赖图 ── */
+const P_GRAPH = {
+  title:'任务运行时依赖图', sub:'Runtime.snapshot()["edges"] · 提供方 → 使用方', kind:'graph',
+  nodes:[
+    ['environment','agent.environment',3,50,'prov'],
+    ['context.prepare','context',26,6,'prov'],
+    ['tool.registry','tools',26,22,'prov'],
+    ['node.llm','model',26,38,'prov'],
+    ['node.gate','flow',26,58,'prov'],
+    ['node.route','flow',26,74,'prov'],
+    ['agent.round','round-orchestrator',53,28,'prov'],
+    ['node.tool_execution','tool-executor',53,60,'prov'],
+    ['node.loop','loop',78,34,'prov'],
+    ['agent.plan_executor','plan-executor',79,83,'prov'],
+    ['node.execution','agent-strategy',97,58,'prov'],
+    ['agent.orchestrator','orchestrator',95,10,'prov']
+  ],
+  edges:[
+    [0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[0,7],[0,8],[0,9],[0,10],[0,11],
+    [1,3],[1,9],
+    [2,7],
+    [1,6],[4,6],[5,6],
+    [3,6],
+    [4,8],[6,8],[7,8],
+    [8,10],[9,10],
+    [4,11],[5,11],[10,11]
+  ],
+  steps:[
+    {nodes:['environment'],h:'environment 是组合根',d:'EnvironmentPlugin 由宿主直接构造，把 (Config, model) 这对元组 provide 成 agent.environment。它是唯一一个不由 create_plugins() 创建的插件。',
+     code:'environment_cls, *capabilities, trace_cls = task_plugin_classes(plugins)\nenvironment = environment_cls({}, agent_config=config, model=model)'},
+    {nodes:['environment','context.prepare','tool.registry','node.llm'],edges:[1,2,3],h:'第二层：三个基础提供方',d:'context 提供 context.prepare（预算与压缩），tools 提供 tool.registry，model 提供 node.llm。它们都只依赖 environment，因此可以任意顺序激活。'},
+    {nodes:['context.prepare','tool.registry','node.llm','node.gate','node.route'],edges:[4,5],h:'flow 提供五个纯函数节点',d:'flow 是 NodePlugin，inject environment / context.prepare / task_mode_guidance，provide start、context、gate、route、end 五个节点。它不含循环逻辑，只提供单步决策函数。',
+     code:'class FlowPlugin(NodePlugin):\n    provides = (START_NODE, CONTEXT_NODE, GATE_NODE, ROUTE_NODE, END_NODE)'},
+    {nodes:['node.gate','node.route','node.llm','agent.round','node.tool_execution'],edges:[6,7,8,9],h:'循环内的两个服务',d:'round-orchestrator 组合 node.llm 与 node.route 完成「一次模型决策」；tool-executor 用 tool.registry 建分发器，并在工具结束后 serial 派发 tool.finished 事件。',
+     code:'async def finished(call, result, step_id):\n    await ctx.serial("tool.finished", call, result, step_id)'},
+    {nodes:['agent.round','node.tool_execution','node.gate','node.loop'],edges:[10,11,12],h:'loop 把三段拼成循环',d:'node.loop inject environment、node.gate、agent.round、node.tool_execution 和 PLAN_HANDOFF，产出 node.loop。它是唯一持有循环状态的插件。'},
+    {nodes:['node.loop','agent.plan_executor','node.execution'],edges:[13,14],h:'strategy 决定走哪条路',d:'agent-strategy inject node.loop 与 agent.plan_executor，provide node.execution —— 对编排插件来说，ReAct 和 Plan 是同一个服务。'},
+    {nodes:['node.execution','agent.orchestrator'],edges:[0,15,16,17],h:'orchestrator 收口',d:'它 inject 全部 8 个 node.* 服务（含 node.execution），provide agent.orchestrator —— 也就是 run_agent() 里 get_service 拿到的那个入口。',
+     code:'result = await runtime.get_service("agent.orchestrator")(initial, emit)'},
+    {nodes:[],all:true,h:'箭头是依赖，不是顺序',d:'snapshot() 生成的 edges 只表达「谁用了谁的服务」。真正的执行顺序由 orchestrator 的 inject 元组顺序和 loop 的 while 决定。WebUI 的执行图谱和 inspection 插件读的就是这份数据。',
+     code:'edges = [{"from": providers[dep], "to": f.name, "service": dep}\n         for f in self._fibers.values() for dep in f.requires if dep in providers]',
+     chips:[['warn','静态图箭头方向 = 提供方 → 使用方']]}
+  ]
+};
+
+/* ── 插件清单 ── */
+const SC = {app:'应用级',srv:'服务级',task:'任务级',web:'浏览器'};
+const CATALOG = [
+ ['logging','app','—','—','loguru 输出，按插件配色，桥接标准库 logging。其他插件直接 import get_logger，不声明服务依赖。'],
+ ['plugin-manager','app','—','plugin.manager','读写 ~/.kkbot/plugins.yaml，ctx.mount/unmount 装卸外部插件；内置插件拒绝启停。'],
+ ['inspection','app','—','plugin.inspection','采集各 Runtime 的插件依赖快照，供 WebUI 执行图谱与插件页展示。'],
+ ['settings','app','—','settings','~/.kkbot/settings.yaml 的读写与校验，模型配置持久化。'],
+ ['model','app','settings','model','应用级：provide create_model 工厂，按配置构造 OpenAI / Anthropic 兼容客户端。'],
+ ['discussion','app','settings, model','web.discussions','讨论空间路由：多角色并行发言 → 独立法官裁决，快照存 discussions.sqlite3。'],
+ ['agent','app','—','agent','薄封装，把 agent.service.run_agent 作为 agent 服务提供出去。'],
+ ['agent-sdk','app','—','—','供其他应用以 SDK 方式调用 Agent 的入口。'],
+ ['agent-server','app','—','—','独立 Agent API（kkbot agent-serve，默认 8766 端口）。'],
+ ['server','app','settings, model, agent, plugin.inspection, session.store, plugin.manager, web.discussions','server','把七个服务塞进 partial(serve, …) 提供出去；config 支持自定义 logo。'],
+ ['session','app','—','session.store','会话与任务事件的 SQLite 存储，支持按 event_seq 补发。'],
+ ['model-auxiliary','srv','—','web.auxiliary-models','其他用途的模型配置与 HTTP JSON 样例测试，与聊天模型完全独立。'],
+ ['kkapps','srv','—','web.kkapps.*','应用广场：清单校验、资源服务、每应用 5 MiB 的存储配额。'],
+ ['kkapps-preview','srv','—','PREVIEW','验收桥接：用 run_id + request_id + 连接绑定一次 DOM 操作，发给 WebUI 执行。'],
+ ['kkapps-authoring','task','tool.registry','—','任务侧发布工具 publish_app 与开发指南。'],
+ ['creation','srv','—','CREATION','创作中心：项目、分节笔记、画板笔迹，用修订号防多标签页覆盖。'],
+ ['materials','srv','data_dir','MATERIALS','资料空间只读接口：知识、来源、有向关系，图谱最多 60 节点 / 240 边。'],
+ ['artifacts','srv','workspace','workspace.artifacts','track() 包住任务执行，产出文件变更与 diff，code 模式含 diff。'],
+ ['scheduler','srv','sessions, execute, model_factory, settings, workspace, lanes','task.scheduler','持久化定时任务，结果写回任务会话。'],
+ ['workbench','srv','workspace, resolve_workspace','web.workbench','文件树、预览、每连接一个 PTY 的终端（独立同源 WebSocket）。'],
+ ['task-board','srv','workspace','—','Workbench 任务看板。'],
+ ['inbox','srv','lanes','message.inbox','会话泳道公平调度：同会话串行，容量 16，跨会话并发。'],
+ ['session-commands','srv','sessions, settings, model_factory','—','clear / new / compact；分批摘要写入独立检查点。'],
+ ['outbox','srv','routed','message.outbox','按 run_id 把事件扇出给已订阅的连接。'],
+ ['approval','srv','—','approval.broker','工具授权卡片：请求、决策、撤回未决调用。'],
+ ['ask-user(broker)','srv','—','question.broker','交互式澄清问题的发起与回答匹配。'],
+ ['message-processor','srv','execute, sessions','message.processor','提交、取消、事件持久化、运行选项热更新、调用 Agent。'],
+ ['evolution','srv','workspace, sessions, execute, load_model, resolve_workspace, foreground','EVOLUTION','自我进化队列与后台任务，code 类方向先只读分析再等用户选目标。'],
+ ['environment','task','—','agent.environment','组合根，provide (Config, model) 元组。不是对外入口。'],
+ ['prompt','task','agent.environment','node.prompt','加载 system_prompt.md、delivery.md、tool_planning.md、self_knowledge.md。'],
+ ['memory','task','agent.environment','node.memory','本次任务的记忆快照 + memory 工具（画像 / 知识图谱 / 兼容记忆）。'],
+ ['skills','task','agent.environment, tool.registry','node.skills','技能目录与 list_skills / read_skill；监听 skills.sources 纳入扩展技能。'],
+ ['tools','task','agent.environment','tool.registry, node.tools, node.bash','建 ToolRegistry，加载工具定义。'],
+ ['bash-tool','task','agent.environment, tool.registry','—','Bash 工具；仅 safe 模式启用工作区沙箱。'],
+ ['ask-user-tool','task','agent.environment, tool.registry','—','ask_user 工具，向用户提澄清问题并等待。'],
+ ['create-plan-tool','task','agent.environment, tool.registry','PLAN_HANDOFF','暴露 create_plan，校验步骤后交给循环；交接后不再提供该工具。'],
+ ['files','task','agent.environment, tool.registry','—','read_file / write_file / edit_file / list_dir。'],
+ ['workspace-tool','task','agent.environment, tool.registry','—','工作区相关工具。'],
+ ['search','task','agent.environment, tool.registry','—','find_files / grep，依赖 PATH 中的 ripgrep。'],
+ ['browser-tool','task','agent.environment, tool.registry','—','本地 Chrome/Edge 与 KKApps 验收，经服务端 broker 转发。'],
+ ['web-search','task','agent.environment, tool.registry','—','web_search，百度千帆；密钥读环境变量或 600 权限文件。'],
+ ['subagent','task','agent.environment, tool.registry','—','子任务：独立上下文，用状态和摘要交接。'],
+ ['schedule-tool','task','agent.environment, tool.registry','—','schedule_task 工具。'],
+ ['evolution-tool','task','agent.environment, tool.registry','—','evolution_task 工具。'],
+ ['tool-executor','task','agent.environment, tool.registry','node.tool_execution','分发工具调用；结束后 serial 派发 tool.finished。'],
+ ['context','task','agent.environment','context.prepare','输入预算、Auto Compact（70% 阈值）、按轮次裁剪。'],
+ ['task-modes','task','—','agent.task_mode_guidance','general / research / code 的 Markdown 指导，由 flow 并入系统上下文。'],
+ ['code-workflows','task','—','load_playbook 等','代码工作流：注册 load_playbook，监听 context.guidance / skills.sources / context.project / agent.before_plan / tool.finished。'],
+ ['flow','task','agent.environment, context.prepare, task_mode_guidance','node.start, node.context, node.gate, node.route, node.end','五个纯函数节点：初始化、组装、闸门、路由、收尾。'],
+ ['model','task','agent.environment, context.prepare','node.llm','模型调用节点：清理空消息、流式转发、usage 事件。'],
+ ['round-orchestrator','task','agent.environment, node.llm, node.route','agent.round','一轮 = 模型 + 路由，逐步发 running / completed 事件。'],
+ ['loop','task','agent.environment, node.gate, agent.round, node.tool_execution, PLAN_HANDOFF','node.loop','ReAct 循环本体，含反空转指纹与轮次检查点。'],
+ ['planner','task','agent.environment, context.prepare','agent.planner','校验最多 12 步的依赖图。'],
+ ['plan-executor','task','agent.environment, agent.planner, node.loop, context.prepare','agent.plan_executor','按依赖顺序为每步跑 ReAct，共享权限、时限与总预算。'],
+ ['agent-strategy','task','node.loop, agent.plan_executor','node.execution','选择 ReAct 或 Plan，或在交接后切到 Plan。'],
+ ['orchestrator','task','node.start … node.end（8 项）','agent.orchestrator','任务级总编排，逐节点计时并处理超时。'],
+ ['trace','task','agent.environment','trace','JSONL 执行轨迹；model_exchange 事件不外发。'],
+ ['navigation','web','dom','navigation.ui','主导航；register({id,label,icon,order,panel,enter,leave}) 注册页面。'],
+ ['session','web','—','sessions, projects','侧栏会话与项目列表，live 字段来自 message.processor。'],
+ ['flow','web','dom','flow','执行图谱侧栏，消费 SSE 事件流并持续更新节点状态。'],
+ ['message-renderer','web','dom','message.renderer','Markdown 与工具卡片渲染，其他插件注入它来画消息。'],
+ ['chat','web','dom, flow, models…','chat.references, chat.runOptions','对话主界面、输入框、任务模式与执行模式选择。'],
+ ['workbench','web','message.renderer','workbench','文件树、预览、xterm 终端。'],
+ ['artifacts','web','message.renderer','task.artifacts','产物与 diff 面板。'],
+ ['trajectory','web','dom','trajectory','执行轨迹查看。'],
+ ['materials','web','dom, navigation.ui, message…','—','资料空间与知识图谱概览。'],
+ ['discussion','web','dom, projects, message…','—','讨论表单、历史列表、圆桌视图轮询。'],
+ ['creation','web','navigation.ui, message…','—','创作中心：项目、笔记、画板。'],
+ ['plan-view','web','floating.panel','plan.view','消费浮窗服务与会话计划事件，独立渲染执行计划。'],
+ ['floating-panel','web','—','floating.panel','非模态浮窗：拖动、缩放、边界限制、生命周期。'],
+ ['schedules','web','navigation.ui','—','定时任务管理。'],
+ ['evolution','web','navigation.ui','—','自我进化面板与审查视图。'],
+ ['kkapps','web','navigation.ui','—','应用广场。'],
+ ['kkapps-preview','web','—','kkapps.preview','侧栏预览 iframe，注入测试桥接脚本。'],
+ ['inspection','web','dom, navigation.ui','inspection.ui','插件依赖图与加载状态展示。'],
+ ['settings','web','dom','settings.ui','设置窗口外壳，提供 settings.ui.register()。'],
+ ['settings-general','web','dom, settings.ui','preferences','常规设置分区。'],
+ ['settings-models','web','dom, settings.ui','models','模型设置分区。'],
+ ['settings-plugins','web','dom, settings.ui, inspection.ui','—','插件设置分区，读服务端依赖图。'],
+ ['settings-help','web','settings.ui','—','帮助分区。']
+];
+
+const EVENTS = [
+ ['ctx.serial(event, …args)','cordis','按注册顺序逐个 await，返回结果数组。context.guidance、skills.sources、tool.finished 用它。'],
+ ['ctx.parallel(event, …args)','cordis','asyncio.gather 并发；异常聚合成 CleanupError 抛出。'],
+ ['ctx.waterfall(event, final, …args)','cordis','责任链。每个监听器收到 next()，可改写后继续或短路；重复调用 next() 报错。context.project 用它原位投影模型请求。'],
+ ['ctx.on(event, fn)','cordis','注册监听，返回注销函数。监听器随 Fiber 清理自动移除，派发时只调用 state == ACTIVE 的 Fiber。'],
+ ['context.guidance','cordis','各插件贡献任务级系统上下文片段（serial）。'],
+ ['skills.sources','cordis','扩展插件贡献「名称 → Markdown 资源」映射，纳入 list_skills / read_skill。'],
+ ['context.project','cordis','预算计算前投影模型请求；监听器按原位置替换消息，保持顺序、数量、角色和 tool_call_id。'],
+ ['agent.before_plan','cordis','正式规划前准备任务级指导。'],
+ ['tool.finished','cordis','接收原始工具调用、结果与计划步骤 ID。'],
+ ['run','ws ↓','提交任务。携带 prompt / history / session_id / model_id / execution_mode / agent_mode / task_mode / file_references。'],
+ ['resume','ws ↓','断线重连。带 after 游标，服务端先同步回放 events_after(cursor) 再订阅，保证不漏帧。'],
+ ['cancel','ws ↓','取消任务，落到 inbox 的 task.cancel()。'],
+ ['user_answer / approval_decision','ws ↓','回答澄清问题 / 授权决策，按 request_id 匹配未决请求。'],
+ ['update_run_settings','ws ↓','热更新 model_id / reasoning_effort / execution_mode；成功回 run_settings_changed，失败回非终止的 run_settings_error。'],
+ ['app_preview_result','ws ↓','回传 KKApps 验收的 DOM 操作结果。'],
+ ['started / attached / interrupted','ws ↑','任务开始 / 重连订阅成功 / 任务已中断。'],
+ ['model_delta','ws ↑','流式增量，kind 为 content 或 thinking。'],
+ ['node 事件','ws ↑','带 node / parent / iteration / status / duration_ms，驱动执行图谱。'],
+ ['tool_start / tool_result','ws ↑','工具调用与结果。'],
+ ['round_checkpoint','ws ↕','完整工具轮次检查点，用于中断续跑；visible_event() 不转发给前端。'],
+ ['plan_created / plan_step / plan_step_report','ws ↑','计划版本与步骤状态；plan_created 会剥掉 progress 字段。'],
+ ['code_workflow_selected / code_command_evidence','trace','工作流选择与 Bash 命令证据（含真实退出码，无退出码保留空值）。'],
+ ['response / error / cancelled / interrupted','ws ↑','终止事件，触发 unsubscribe 并清理任务状态。']
+];
+</script>
+
+<script id="app">
+(function(){
+const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const chips=a=>a?`<div class="chips">${a.map(([t,v])=>`<span class="chip ${t==='code'||t==='n'?'':t}">${esc(v)}</span>`).join('')}</div>`:'';
+const code=b=>b?`<pre class="code">${hl(b)}</pre>`:'';
+function hl(src){
+  return src.split('\n').map(line=>{
+    const o=esc(line);
+    if(/^\s*(#|\/\/)/.test(o.trim())||/^\s*\/\//.test(o.trim()))return `<span class="c">${o}</span>`;
+    const c=o.indexOf('# ');
+    if(c>0)return tk(o.slice(0,c))+`<span class="c">${o.slice(c)}</span>`;
+    return tk(o);
+  }).join('\n');
+  function tk(s){
+    return s.replace(/\b(class|def|async|await|for|if|else|elif|return|not|in|is|None|True|False|try|except|finally|raise|with|as|while|next|import|from|lambda|const|new|function|yield)\b/g,'<span class="k">$1</span>')
+      .replace(/([A-Za-z_][A-Za-z0-9_]*)(?=\()/g,'<span class="f">$1</span>')
+      .replace(/(&quot;[^&]*?&quot;|'[^']*')/g,'<span class="s">$1</span>');
+  }
+}
+
+/* ───── 播放器 ───── */
+const SPEEDS=[1,1.6,2.6], BASE=3400;
+class Player{
+  constructor(root,cfg){this.root=root;this.cfg=cfg;this.i=0;this.playing=false;
+    this.si=1;this.timer=null;this.render();this.bind();this.go(0,true);}
+  bind(){
+    this.root.addEventListener('click',e=>{
+      const b=e.target.closest('[data-act]'); if(!b)return;
+      const a=b.dataset.act;
+      if(a==='play')this.toggle();
+      if(a==='prev'){this.pause();this.go(this.i-1);}
+      if(a==='next'){this.pause();this.go(this.i+1);}
+      if(a==='speed'){this.si=(this.si+1)%SPEEDS.length;this.root.querySelector('[data-act=speed] .speed').textContent=SPEEDS[this.si].toFixed(1)+'×';if(this.playing)this.schedule();}
+    });
+    this.root.addEventListener('click',e=>{const s=e.target.closest('[data-step]');if(s){this.pause();this.go(+s.dataset.step);}});
+  }
+  render(){
+    const c=this.cfg;
+    this.root.innerHTML=`
+      <div class="stage-bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="stage-title"><b>${esc(c.title)}</b> · ${esc(c.sub)}</div>
+        <div class="ctrls">
+          <button class="ctrl" data-act="prev" title="上一帧">&#8249;</button>
+          <button class="ctrl" data-act="play" title="播放 / 暂停"><span class="pi">&#9658;</span></button>
+          <button class="ctrl" data-act="next" title="下一帧">&#8250;</button>
+          <button class="ctrl" data-act="speed" title="速度"><span class="speed">${SPEEDS[this.si].toFixed(1)}×</span></button>
+        </div>
+      </div>
+      <div class="track"><div class="fill"></div></div>
+      <div class="frames">${c.steps.map((s2,k)=>`<b data-step="${k}" title="${esc(s2.h)}"></b>`).join('')}</div>
+      <div class="stage-body">
+        <div class="viz">${this.viz()}</div>
+        <div class="side">
+          <div class="step-no">STEP <b class="cur">01</b> / ${String(c.steps.length).padStart(2,'0')}</div>
+          <div class="sbody"></div>
+          <div class="hint"><kbd>空格</kbd> 播放 · <kbd>←</kbd><kbd>→</kbd> 逐帧 · 点右侧标题跳转</div>
+        </div>
+      </div>`;
+    this.fill=$('.track .fill',this.root);this.pi=$('.pi',this.root);this.pbtn=$('[data-act=play]',this.root);
+    this.vizEl=$('.viz',this.root);this.sbody=$('.sbody',this.root);this.cur=$('.cur',this.root);
+    this.frames=$$('.frames b',this.root);
+  }
+  viz(){
+    const c=this.cfg;
+    if(c.kind==='runtimes')
+      return `<div class="runtimes">${c.nodes.map((n,k)=>
+        (k?'<div class="arrow-down"></div>':'')+
+        `<div class="rt" data-rt="${n.k}">
+        <div class="badge">${n.b}</div><div><h5>${esc(n.h)}</h5><div class="meta">${esc(n.m)}</div><div class="scope">${esc(n.s)}</div></div>
+        <div class="cnt">${esc(n.c)}</div></div>`).join('')}</div>`;
+    if(c.kind==='pipe')
+      return `<div class="pipe">${c.nodes.map((n,k)=>
+        (k?`<div class="pconn" data-conn="${k}"><i></i><span></span></div>`:'')+
+        `<div class="pnode" data-pn="${n[0]}"><div class="ic">${k+1}</div><div><h5>${esc(n[1])}</h5><div class="sub">${esc(n[2])}</div></div></div>`
+      ).join('')}</div>`;
+    if(c.kind==='fibers')
+      return `<div class="fibers">${c.rows.map(r=>`<div class="frow" data-fr="${r}"><div class="fname">${esc(r)}</div>
+        <div class="fbar">${c.states.map((s,k)=>`<span class="fst" data-s="${k}">${s}</span>`).join('')}</div></div>`).join('')}
+        <div class="frow"><div></div><div class="fnote" data-note></div></div></div>`;
+    if(c.kind==='loop')
+      return `<div class="loopwrap"><div class="lanes">${c.lanes.map(l=>
+        `<div class="lane" data-lane="${l[0]}"><h6>${esc(l[1])}</h6><div class="tl"></div></div>`).join('')}</div>
+        <div class="iterbar"><span>iteration</span><div class="bar"><i></i></div><span class="iv">0</span></div></div>`;
+    if(c.kind==='graph'){
+      const PX=v=>10+v*0.8, PY=v=>8+v*0.84;   // 把 0-100 的逻辑坐标收进安全区，节点不会被画布裁掉
+      return `<div class="graphscroll"><div class="graphbox"><div class="gcanvas"><svg id="gedges" viewBox="0 0 100 100" preserveAspectRatio="none">${
+        c.edges.map((e,k)=>{const a=c.nodes[e[0]],b=c.nodes[e[1]];
+          const x1=PX(a[2]),y1=PY(a[3]),x2=PX(b[2]),y2=PY(b[3]),mx=(x1+x2)/2;
+          return `<path data-e="${k}" d="M${x1.toFixed(2)} ${y1.toFixed(2)} C${mx.toFixed(2)} ${y1.toFixed(2)} ${mx.toFixed(2)} ${y2.toFixed(2)} ${x2.toFixed(2)} ${y2.toFixed(2)}"/>`}).join('')
+      }</svg>${c.nodes.map(n=>`<div class="gnode ${n[4]||''}" data-g="${n[0]}" style="left:${PX(n[2]).toFixed(2)}%;top:${PY(n[3]).toFixed(2)}%">${esc(n[1])}<small>${esc(n[0])}</small></div>`).join('')}</div></div></div>
+        <div class="glegend"><b><i class="v"></i>组合根 / 提供方</b><b><i class="a"></i>本帧涉及的依赖</b>
+        <b><i></i>其他依赖边</b><b>箭头方向 = 提供方 → 使用方</b></div>
+        <div class="gs-hint">↔ 图比屏幕宽，可横向拖动查看</div>`;
+    }
+    return '';
+  }
+  paint(i){
+    const c=this.cfg,s=c.steps[i];
+    if(c.kind==='runtimes'){
+      $$('.rt',this.vizEl).forEach(el=>{
+        el.classList.toggle('on',(s.on||[]).includes(el.dataset.rt));
+        el.classList.toggle('done',(s.done||[]).includes(el.dataset.rt)&&!(s.on||[]).includes(el.dataset.rt));});
+      $$('.arrow-down',this.vizEl).forEach((el,k)=>el.classList.toggle('on',s.a===k));
+    }
+    if(c.kind==='pipe'){
+      const idx=c.nodes.findIndex(n=>n[0]===s.n);
+      $$('.pnode',this.vizEl).forEach((el,k)=>el.classList.toggle('on',k===idx));
+      $$('.pconn',this.vizEl).forEach((el,k)=>{
+        const on=(k+1)===idx; el.classList.remove('on');
+        if(on){void el.offsetWidth;el.classList.add('on');}
+        $('span',el).textContent=on?(s.c||''):'';});
+    }
+    if(c.kind==='fibers'){
+      c.rows.forEach(r=>{
+        const row=$(`[data-fr="${r}"]`,this.vizEl),st=s.f[r];
+        row.classList.toggle('on',st!==undefined);
+        $$('.fst',row).forEach((el,k)=>{
+          el.classList.toggle('hit',st!==undefined&&k<st);
+          el.classList.toggle('cur',st===k);
+          el.classList.toggle('bad',st===undefined&&false);});});
+      const nt=$('[data-note]',this.vizEl);
+      nt.textContent=s.note||'';nt.classList.toggle('err',!!s.err);
+    }
+    if(c.kind==='loop'){
+      c.lanes.forEach(l=>{
+        const lane=$(`[data-lane="${l[0]}"]`,this.vizEl);
+        lane.classList.toggle('on',s.lane===l[0]);
+        $('.tl',lane).innerHTML=(s.tokens&&s.tokens[l[0]]||[]).map(t=>`<span class="tk ${t[1]}">${esc(t[0])}</span>`).join('');});
+      $('.iterbar .bar i',this.vizEl).style.width=s.prog+'%';
+      $('.iterbar .iv',this.vizEl).textContent=s.iter;
+    }
+    if(c.kind==='graph'){
+      const on=s.all?c.nodes.map(n=>n[0]):(s.nodes||[]);
+      $$('.gnode',this.vizEl).forEach(el=>el.classList.toggle('on',on.includes(el.dataset.g)));
+      const eo=s.all?c.edges.map((_,k)=>k):(s.edges||[]);
+      $$('#gedges path',this.vizEl).forEach((p,k)=>{
+        p.classList.toggle('on',eo.includes(k));
+        p.classList.toggle('dash',eo.includes(k));});
+    }
+    this.cur.textContent=String(i+1).padStart(2,'0');
+    this.fill.style.width=((i+1)/c.steps.length*100)+'%';
+    this.frames.forEach((b,k)=>{b.classList.toggle('cur',k===i);b.classList.toggle('done',k<i);});
+    this.sbody.innerHTML=`<h4>${esc(s.h)}</h4><p class="desc">${esc(s.d)}</p>
+      ${chips(s.chips)}${code(s.code)}`;
+  }
+  go(i,instant){
+    const c=this.cfg;i=Math.max(0,Math.min(c.steps.length-1,i));this.i=i;this.paint(i);
+    if(this.playing)this.schedule();
+  }
+  toggle(){this.playing?this.pause():this.play();}
+  play(){if(this.i>=this.cfg.steps.length-1)this.i=0;this.playing=true;this.pi.textContent='\u2016';this.pbtn&&this.pbtn.classList.add('on');this.paint(this.i);this.schedule();}
+  pause(){this.playing=false;this.pi.textContent='\u25ba';this.pbtn&&this.pbtn.classList.remove('on');clearTimeout(this.timer);}
+  schedule(){clearTimeout(this.timer);
+    const s=this.cfg.steps[this.i];
+    const len=BASE*(s.code?1+Math.min(1.1,s.code.split('\n').length*0.11):0.72)/SPEEDS[this.si];
+    this.timer=setTimeout(()=>{
+      if(this.i>=this.cfg.steps.length-1){this.pause();return;}
+      this.i++;this.paint(this.i);this.schedule();},len);}
+}
+
+const PLAYERS={overview:P_OVERVIEW,boot:P_BOOT,registry:P_REGISTRY,lifecycle:P_LIFECYCLE,
+               messaging:P_MSG,loop:P_LOOP,graph:P_GRAPH};
+const live={};
+$$('[data-player]').forEach(el=>{const c=PLAYERS[el.dataset.player];if(c)live[el.dataset.player]=new Player(el,c);});
+
+let lastStage=null;
+const inView=s=>{const r=s.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;};
+// 记录用户最后点击 / 悬停过的舞台，键盘始终控制它（比"当前可见的第一个"更可预期）
+document.addEventListener('pointerdown',e=>{const s=e.target.closest&&e.target.closest('.stage');if(s)lastStage=s;},{passive:true});
+document.addEventListener('pointerenter',e=>{const s=e.target.closest&&e.target.closest('.stage');if(s)lastStage=s;},{passive:true,capture:true});
+document.addEventListener('keydown',e=>{
+  const t=e.target,tag=(t&&t.tagName||'').toUpperCase();
+  if(tag==='INPUT'||tag==='TEXTAREA'||(t&&t.isContentEditable))return;
+  let target=(lastStage&&document.contains(lastStage)&&inView(lastStage))?lastStage:null;
+  if(!target)
+    target=$$('.stage').map(s=>{const r=s.getBoundingClientRect();
+      return {s,top:r.top,vis:r.top<innerHeight*0.6&&r.bottom>innerHeight*0.25};})
+      .filter(x=>x.vis).sort((a,b)=>a.top-b.top)[0]?.s;
+  if(!target)return;
+  const p=Object.values(live).find(p=>p.root===target);if(!p)return;
+  if(e.code==='Space'){e.preventDefault();p.toggle();}
+  if(e.key==='ArrowRight'){e.preventDefault();p.pause();p.go(p.i+1);}
+  if(e.key==='ArrowLeft'){e.preventDefault();p.pause();p.go(p.i-1);}
+});
+
+/* ───── 统计 ───── */
+$('#stats').innerHTML=STATS.map(([b,s])=>`<div class="stat"><b>${b}</b><span>${esc(s)}</span></div>`).join('');
+
+/* ───── 插件清单 ───── */
+let scope='all';
+const rows=$('#rows'),q=$('#q'),cnt=$('#cnt'),sb=$('#scopebtns');
+sb.innerHTML=[['all','全部'],['app','应用级'],['srv','服务级'],['task','任务级'],['web','浏览器']]
+  .map(([k,l])=>`<button class="ctrl${k==='all'?' on':''}" data-sc="${k}" style="width:auto;padding:0 10px;font-size:12px">${l}</button>`).join('');
+function draw(){
+  const t=q.value.trim().toLowerCase();
+  const list=CATALOG.filter(r=>(scope==='all'||r[1]===scope)&&
+    (!t||r.join(' ').toLowerCase().includes(t)));
+  rows.innerHTML=list.map(r=>`<tr><td class="m">${esc(r[0])}</td>
+    <td><span class="chip">${SC[r[1]]}</span></td>
+    <td class="g">${esc(r[2])}</td><td class="y">${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join('')
+    ||`<tr><td colspan="5" style="color:var(--muted)">没有匹配的插件</td></tr>`;
+  cnt.textContent=`${list.length} / ${CATALOG.length}`;
+}
+q.addEventListener('input',draw);
+sb.addEventListener('click',e=>{const b=e.target.closest('[data-sc]');if(!b)return;
+  scope=b.dataset.sc;$$('[data-sc]',sb).forEach(x=>x.classList.toggle('on',x===b));draw();});
+draw();
+
+/* ───── 事件表 ───── */
+$('#evtrows').innerHTML=EVENTS.map(([n,t,d])=>{
+  const cls=t==='cordis'?'g':t.startsWith('ws')?'y':'m';
+  return `<tr><td class="m">${esc(n)}</td><td><span class="chip">${esc(t)}</span></td><td>${esc(d)}</td></tr>`}).join('');
+
+/* ───── 滚动显现 + 进度条 ───── */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}}),
+  {threshold:.08});
+$$('.reveal').forEach(el=>io.observe(el));
+const pr=$('#progress');
+addEventListener('scroll',()=>{
+  const h=document.documentElement;
+  pr.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%';
+},{passive:true});
+})();
+</script>
+</body>
+</html>
+
