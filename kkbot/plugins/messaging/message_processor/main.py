@@ -24,13 +24,14 @@ def visible_event(event, run_id, session_id=None):
     return envelope
 
 
-async def execute_agent(agent_run, paths, inspection, prompt, history, model, workdir, emit, run_id=None, *, scheduler=None, execution_mode='safe', approval=None, agent_mode='react', ask_user=None, resume_plan=None, controls=None, task_mode=DEFAULT_TASK_MODE, resume_workflow=None, apps_directory=None, browser_preview=None):
+async def execute_agent(agent_run, paths, inspection, prompt, history, model, workdir, emit, run_id=None, *, scheduler=None, execution_mode='safe', approval=None, agent_mode='react', ask_user=None, resume_plan=None, controls=None, task_mode=DEFAULT_TASK_MODE, resume_workflow=None, apps_directory=None, browser_preview=None, evolution=None, checkpoint=None):
     from ...agent.service import Config
     config = Config(data_dir=paths.data, workdir=workdir, trace_dir=paths.workspace,
                     web_shell=True, run_id=run_id, inspection=inspection, scheduler=scheduler,
                     execution_mode=execution_mode, approval=approval, agent_mode=agent_mode, ask_user=ask_user, resume_plan=resume_plan,
                     controls=controls, task_mode=task_mode, resume_workflow=resume_workflow,
-                    apps_directory=apps_directory, browser_preview=browser_preview)
+                    apps_directory=apps_directory, browser_preview=browser_preview, evolution=evolution,
+                    execution_checkpoint=checkpoint)
     phase = {'name': '准备任务'}
     active_tools = {}
 

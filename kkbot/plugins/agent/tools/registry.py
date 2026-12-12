@@ -36,7 +36,7 @@ class ToolRegistry:
 
     def can_run_in_parallel(self, name):
         tool = self._tools.get(name)
-        return bool(tool and tool[3])
+        return bool(tool and tool[3] and not getattr(self._config, 'execution_checkpoint', None))
 
     async def _authorize(self, name, args):
         config = self._config
@@ -66,6 +66,8 @@ class ToolRegistry:
                 return {'error': f'Invalid tool arguments: {error.message}'}
             if message := await self._authorize(name, args):
                 return {'error': message, 'permission_denied': True}
+            if checkpoint := getattr(self._config, 'execution_checkpoint', None):
+                await checkpoint()
             if timeout is None:
                 result = await handler(**args)
             else:

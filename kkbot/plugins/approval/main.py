@@ -9,7 +9,7 @@ class ApprovalBroker:
     def __init__(self):
         self.pending = {}
 
-    async def request(self, run_id, emit, command, cwd, justification):
+    async def request(self, run_id, emit, command, cwd, justification, *, timeout=120):
         request_id = uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         self.pending[request_id] = (run_id, future)
@@ -17,7 +17,7 @@ class ApprovalBroker:
             emit({'type': 'approval_request', 'request_id': request_id, 'command': command,
                   'workdir': str(cwd), 'justification': justification})
             try:
-                approved = await asyncio.wait_for(future, 120)
+                approved = await asyncio.wait_for(future, timeout)
             except asyncio.TimeoutError:
                 approved = False
             resolved = {'type': 'approval_resolved', 'request_id': request_id, 'approved': approved is True}

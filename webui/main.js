@@ -21,6 +21,7 @@ import * as planView from './plugins/plan-view/main.js';
 import * as creation from './plugins/creation/main.js';
 import * as kkapps from './plugins/kkapps/main.js';
 import * as kkappsPreview from './plugins/kkapps/preview.js';
+import * as evolution from './plugins/evolution/main.js';
 
 const dom = {
   byId: id => document.getElementById(id),
@@ -28,7 +29,7 @@ const dom = {
 };
 // The manifest is explicit: only trusted, shipped browser code is executed.
 const runtime = new PluginRuntime({dom});
-runtime.start([navigation, flow, settings, general, models, inspection, pluginSettings, help, sessions, messageRenderer, trajectory, artifacts, workbench, floatingPanel, planView, chat, materials, schedules, discussions, creation, kkapps, kkappsPreview]).catch(error => {
+runtime.start([navigation, flow, settings, general, models, inspection, pluginSettings, help, sessions, messageRenderer, trajectory, artifacts, workbench, floatingPanel, planView, chat, materials, schedules, discussions, creation, kkapps, kkappsPreview, evolution]).catch(error => {
   console.error('WebUI plugin startup failed', error);
   document.getElementById('conversation').textContent = '界面加载失败，请刷新页面或查看浏览器控制台。';
 });

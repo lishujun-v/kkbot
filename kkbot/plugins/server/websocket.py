@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 from functools import partial
 
@@ -11,6 +12,9 @@ from ..kkapps import APP_CATALOG, APP_STORAGE
 from ..creation import CREATION
 from ..materials import MATERIALS
 from ..creation.main import SESSION_PREFIX
+from ..evolution import EVOLUTION, SESSION_PREFIX as EVOLUTION_SESSION_PREFIX
+from ..evolution.http import register_routes as register_evolution_routes
+from ..evolution.preview import PREVIEW_LABEL, PREVIEW_TOKEN
 from ..kkapps.preview import PREVIEW
 from ..kkapps.http import ASSET_ROUTE, STORAGE_ROUTE, register_routes as register_kkapps_routes
 from ..messaging.outbox import Outbox
@@ -68,17 +72,23 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
     session_lanes = {}
     app_scope = Runtime()
     scheduler = None
+    evolution = None
     artifacts = None
+    foreground_streams = set()
     sockets = set()
     detach_scope = None
 
-    async def execute(prompt, history, model, workdir, emit, run_id=None, *, execution_mode='safe', approval=None, agent_mode='react', ask_user=None, resume_plan=None, controls=None, task_mode=DEFAULT_TASK_MODE, resume_workflow=None, browser_preview=None):
+    async def execute(prompt, history, model, workdir, emit, run_id=None, *, execution_mode='safe', approval=None, agent_mode='react', ask_user=None, resume_plan=None, controls=None, task_mode=DEFAULT_TASK_MODE, resume_workflow=None, browser_preview=None, checkpoint=None):
+        app_publish_directory = None if checkpoint is not None and task_mode == 'code' else apps_directory
+
         async def run(publish):
             return await execute_agent(agent_run, paths, inspection, prompt, history, model, workdir,
-                                       publish, run_id, scheduler=scheduler,
+                                       publish, run_id, scheduler=scheduler if checkpoint is None else None,
                                        execution_mode=execution_mode, approval=approval, agent_mode=agent_mode, ask_user=ask_user, resume_plan=resume_plan,
                                        controls=controls, task_mode=task_mode, resume_workflow=resume_workflow,
-                                       apps_directory=apps_directory, browser_preview=browser_preview)
+                                       apps_directory=app_publish_directory, browser_preview=browser_preview,
+                                       evolution=evolution if evolution and not evolution.preview_instance else None,
+                                       checkpoint=checkpoint)
 
         if artifacts is None:
             return await run(emit)
@@ -97,15 +107,17 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
             emit(terminal_event)
 
     async def start_services(_app):
-        nonlocal scheduler, artifacts, detach_scope
+        nonlocal scheduler, evolution, artifacts, detach_scope
         arguments = dict(workspace=paths.workspace, apps=apps_directory, sessions=sessions, execute=execute,
                          model_factory=model_factory, settings=store, lanes=session_lanes,
-                         resolve_workspace=resolve_workspace, routed=True, data_dir=paths.data)
+                         resolve_workspace=resolve_workspace, routed=True, data_dir=paths.data,
+                         load_model=load_model, foreground=lambda: bool(foreground_streams))
         for plugin, keys in SERVER_PLUGINS.items():
             await app_scope.mount(plugin({}, **{key: arguments[key] for key in keys}))
         app_scope.ensure_ready()
         artifacts = app_scope.get_service('workspace.artifacts')
         scheduler = app_scope.get_service('task.scheduler')
+        evolution = app_scope.get_service(EVOLUTION)
         if inspection:
             detach_scope = inspection['attach']('Web Server', app_scope, 'server')
 
@@ -141,7 +153,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                 return web.json_response({'error': str(exc)}, status=400)
         live_sessions = set(app_scope.get_service('message.processor').session_ids.values())
         rows = [row for row in sessions.list(request.query.get('q', ''))
-                if not row['id'].startswith(SESSION_PREFIX)]
+                if not row['id'].startswith((SESSION_PREFIX, EVOLUTION_SESSION_PREFIX))]
         return web.json_response({'sessions': [{**row, 'live': row['id'] in live_sessions} for row in rows]},
                                  headers={'Cache-Control': 'no-store'})
 
@@ -463,6 +475,8 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                         workdir = resolve_workspace(str(directory))
                     elif session_id and session_id.startswith(SESSION_PREFIX):
                         raise ValueError('请在创作中心打开项目后发送')
+                    elif session_id and session_id.startswith(EVOLUTION_SESSION_PREFIX):
+                        raise ValueError('请在自我进化页面管理此任务')
                     processor.submit(background=background, run_id=run_id, session_id=session_id, prompt=prompt, history=history,
                                      model=model, workdir=workdir, model_id=model_id,
                                      execution_mode=data.get('execution_mode', 'safe'), agent_mode=data.get('agent_mode', 'react'),
@@ -499,6 +513,8 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
         task = asyncio.create_task(execute(prompt, history, model, workdir, queue.put_nowait,
                                            agent_mode=payload.get('agent_mode', 'react'),
                                            task_mode=payload.get('task_mode', DEFAULT_TASK_MODE)))
+        foreground_streams.add(task)
+        task.add_done_callback(foreground_streams.discard)
         getter = None
         try:
             while True:
@@ -596,6 +612,13 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
     app.router.add_get(r'/api/materials/knowledge/{node_id:\d+}', materials_api)
     register_kkapps_routes(app, lambda: app_scope.get_service(APP_CATALOG),
                           lambda: app_scope.get_service(APP_STORAGE))
+    register_evolution_routes(app, lambda: app_scope.get_service(EVOLUTION))
+    if token := os.environ.get(PREVIEW_TOKEN):
+        async def preview_identity(_request):
+            return web.json_response({'token': token, 'label': os.environ.get(PREVIEW_LABEL, '')},
+                                     headers={'Cache-Control': 'no-store'})
+
+        app.router.add_get('/api/evolution-preview', preview_identity)
     app.router.add_get('/{path:.*}', asset)
     return app
 

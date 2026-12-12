@@ -278,7 +278,8 @@ class SessionStore:
 
     def append_event(self, run_id, event):
         stamp = now()
-        state = {'started': 'running', 'response': 'completed', 'error': 'failed', 'cancelled': 'cancelled'}.get(event.get('type'))
+        state = {'started': 'running', 'response': 'completed', 'error': 'failed', 'cancelled': 'cancelled',
+                 'interrupted': 'interrupted'}.get(event.get('type'))
         with self.db:
             seq = self.db.execute('INSERT INTO events(run_id,timestamp,data) VALUES (?,?,?)',
                                   (run_id, stamp, json.dumps(event, ensure_ascii=False))).lastrowid

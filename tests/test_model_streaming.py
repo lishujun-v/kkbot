@@ -72,6 +72,45 @@ class ModelStreamingTests(unittest.IsolatedAsyncioTestCase):
             await request_with_retry(request)
         self.assertEqual(request.await_count, 1)
 
+    async def test_thinking_only_reply_retries_via_completion_with_existing_tool_result(self):
+        from types import SimpleNamespace
+        from kkbot.plugins.model.nodes import create_nodes
+
+        chunks = [{'choices': [{'delta': {'reasoning_content': 'upstream error'}, 'finish_reason': 'stop'}]},
+                  '[DONE]']
+        messages = [
+            {'role': 'system', 'content': 'Follow the current plan step.'},
+            {'role': 'user', 'content': 'Inspect the project'},
+            {'role': 'assistant', 'content': None, 'tool_calls': [
+                {'id': 'previous', 'type': 'function', 'function': {'name': 'read_file', 'arguments': '{}'}}]},
+            {'role': 'tool', 'tool_call_id': 'previous', 'content': 'verified'},
+        ]
+        next_call = {'id': 'next', 'type': 'function', 'function': {'name': 'read_file', 'arguments': '{}'}}
+        tools = [{'type': 'function', 'function': {'name': 'read_file'}}]
+        model = OpenAICompatibleModel('key', 'model', 'https://example.com/v1')
+        events = []
+
+        async def prepare(messages, tools, **kwargs):
+            return messages
+
+        node = create_nodes(SimpleNamespace(emit=events.append), model, prepare)['llm']
+        with (patch('kkbot.plugins.model.streaming._events', return_value=feed(chunks)) as stream,
+              patch('kkbot.plugins.model.providers._post', return_value={'choices': [
+                  {'message': {'role': 'assistant', 'content': None, 'tool_calls': [next_call]}}]}) as complete):
+            result = await node({'messages': messages, 'tools': tools, 'iteration': 30, 'plan_step_id': 'inspect'})
+
+        stream.assert_called_once()
+        complete.assert_called_once()
+        body = complete.call_args.args[1]
+        self.assertNotIn('stream', body)
+        self.assertEqual(body['tools'], tools)
+        self.assertEqual(body['messages'][1:], messages[1:])
+        self.assertIn('符合当前任务格式', body['messages'][0]['content'])
+        self.assertEqual(messages[0]['content'], 'Follow the current plan step.')
+        self.assertEqual(result.append['messages'][0]['tool_calls'], [next_call])
+        self.assertEqual(sum(e['type'] == 'model_retry' for e in events), 1)
+        self.assertTrue([e for e in events if e['type'] == 'model_exchange'][-1]['input_changed'])
+
     async def test_silent_stream_is_cancelled_and_retried_only_once(self):
         from types import SimpleNamespace
         from kkbot.plugins.model.nodes import create_nodes

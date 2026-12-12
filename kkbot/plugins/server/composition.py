@@ -4,6 +4,7 @@ from ..approval import ApprovalPlugin
 from ..artifacts import ArtifactsPlugin
 from ..kkapps import KKAppsPlugin
 from ..creation import CreationPlugin
+from ..evolution import EvolutionPlugin
 from ..materials import MaterialsPlugin
 from ..kkapps.preview import PreviewPlugin
 from ..messaging.inbox import InboxPlugin
@@ -32,4 +33,5 @@ SERVER_PLUGINS = {
     ApprovalPlugin: (),
     QuestionBrokerPlugin: (),
     MessageProcessorPlugin: ('execute', 'sessions'),
+    EvolutionPlugin: ('workspace', 'sessions', 'execute', 'load_model', 'resolve_workspace', 'foreground'),
 }

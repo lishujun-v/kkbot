@@ -2,6 +2,7 @@
 import json
 import logging
 import time
+from importlib.resources import files
 
 from ...contracts import Result
 from ..agent.environment import selected_model
@@ -15,6 +16,14 @@ log = logging.getLogger(__name__)
 def has_answer(message):
     content = message.get('content')
     return message.get('tool_calls') or (isinstance(content, str) and content.strip())
+
+
+def require_answer(messages):
+    instruction = files(__package__).joinpath('empty_reply.md').read_text(encoding='utf-8').strip()
+    if messages and messages[0].get('role') == 'system' and isinstance(messages[0].get('content'), str):
+        system = {**messages[0], 'content': messages[0]['content'] + '\n\n' + instruction}
+        return [system, *messages[1:]]
+    return [{'role': 'system', 'content': instruction}, *messages]
 
 
 def usage_event(raw, model, iteration):
@@ -71,13 +80,16 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
                 if config.emit:
                     config.emit(event)
 
-            async def request(messages):
+            async def request(messages, *, recovering=False):
                 nonlocal attempt
+                if checkpoint := getattr(config, 'execution_checkpoint', None):
+                    await checkpoint()
                 attempt += 1
                 def delta(kind, text):
                     if not plan_step or kind != 'content':
                         config.emit({'type': 'model_delta', 'kind': kind, 'content': text, 'iteration': s['iteration']})
-                streaming = config.emit and callable(getattr(model, 'stream', None))
+                streaming = (config.emit and callable(getattr(model, 'stream', None))
+                             and not (recovering and callable(getattr(model, 'complete', None))))
                 with observe_exchanges(record_exchange):
                     if streaming:
                         message = await stream_with_first_output_timeout(
@@ -111,14 +123,15 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
             if not isinstance(message, dict) or message.get('role') != 'assistant':
                 raise ValueError('Model must return an assistant message')
             if not has_answer(message) and attempt == 1:
-                log.warning('Model returned no answer or tool calls; retrying once')
+                log.warning('Model returned no answer or tool calls; retrying with an explicit response instruction')
                 if config.emit:
-                    config.emit({'type': 'model_retry', 'message': '模型未返回正文或工具调用，正在重试', 'delay_seconds': 0})
-                message = await request(messages)
+                    config.emit({'type': 'model_retry', 'message': '模型未返回正文或工具调用，正在调整请求后重试', 'delay_seconds': 0})
+                message = await request(require_answer(messages), recovering=True)
                 if not isinstance(message, dict) or message.get('role') != 'assistant':
                     raise ValueError('模型返回了无法识别的消息格式')
             if not has_answer(message):
-                raise ValueError('模型只返回了思考内容或空回复，重试后仍未产生答案。请检查模型配置，或限制思考预算后再试。')
+                raise ValueError(f'第 {s["iteration"]} 轮模型未返回正文或工具调用，重试后仍未产生答案。'
+                                 '可检查模型服务状态，或换一个主模型后重试。')
             log.info('Model request completed duration_ms=%d tool_calls=%d', (time.monotonic() - started) * 1000, len(message.get('tool_calls') or []))
             if config.emit and message.get('content'):
                 config.emit({'type': 'trace_assistant', 'content': message['content'], 'iteration': s['iteration']})

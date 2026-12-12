@@ -37,7 +37,7 @@ class BrowserToolPlugin(BuiltinPlugin):
         allowed = getattr(config, 'allowed_tools', None)
         branches = []
         guidance = []
-        if allowed is None or 'local_browser' in allowed:
+        if not getattr(config, 'execution_checkpoint', None) and (allowed is None or 'local_browser' in allowed):
             session = BrowserSession()
             ctx.effect(session.close)
             guidance.append('For local Chrome/Edge use mode=local and operation. Use target refs from the latest snapshot.')

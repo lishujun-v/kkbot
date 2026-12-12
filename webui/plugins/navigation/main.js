@@ -86,5 +86,12 @@ export function apply(ctx) {
   }, {capture: true, signal: listeners.signal});
   ctx.onDispose(register({id: 'home', label: '首页', icon: 'house', order: 0}));
   ctx.onDispose(() => { listeners.abort(); sidebar.dispose(); });
-  ctx.provide('navigation.ui', {register, open});
+  function badge(id, count) {
+    const link = entries.get(id)?.link;
+    if (!link) return;
+    link.classList.toggle('has-rail-badge', count > 0);
+    if (count > 0) link.setAttribute('aria-label', link.textContent + '，' + count + ' 项待处理');
+    else link.removeAttribute('aria-label');
+  }
+  ctx.provide('navigation.ui', {register, open, badge});
 }
