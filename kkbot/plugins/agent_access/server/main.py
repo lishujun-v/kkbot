@@ -2,18 +2,18 @@
 import asyncio
 import hmac
 import json
-import logging
 import os
 from pathlib import Path
 from uuid import uuid4
 
 from aiohttp import WSMsgType, web
 
+from ...observability.logging import get_logger
 from ...base import Plugin
 from ..sdk import CAPABILITIES, SDK, validate_request
 
 SERVER = 'agent.server'
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 MAX_REQUEST = 256 * 1024
 
 

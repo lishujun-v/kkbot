@@ -2,17 +2,17 @@
 
 import asyncio
 import json
-import logging
 from collections import deque
 from importlib.resources import files
 
 import yaml
 
+from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
 from ...model.nodes import usage_event
 from ..environment import ENVIRONMENT, selected_model
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 PLAYBOOK_TOOL = 'load_playbook'
 SKILL_PREFIX = 'code:'
 
@@ -147,7 +147,7 @@ class CodeWorkflowsPlugin(BuiltinPlugin):
                     if usage:
                         config.emit(usage)
             except Exception:
-                log.info('Code workflow classification unavailable; continuing with the ordinary planner', exc_info=True)
+                log.opt(exception=True).info('Code workflow classification unavailable; continuing with the ordinary planner')
 
         def record(call, outcome, step_id):
             fn = call['function']

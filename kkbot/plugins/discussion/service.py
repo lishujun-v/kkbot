@@ -1,15 +1,15 @@
 """Run and resume a discussion using only each participant's latest conclusion."""
 import asyncio
-import logging
 from datetime import datetime, timezone
 from importlib.resources import files
 from uuid import uuid4
 
+from ..observability.logging import get_logger
 from .agents import CONCLUSION_LIMIT, complete_json, field, peer_views, roles
 from .materials import snapshot_materials
 from .store import DiscussionStore
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 MAX_PARTICIPANTS = 8
 MAX_ROUNDS = 12
 
@@ -116,7 +116,7 @@ class Discussions:
             self.save(state, status='interrupted', stage='idle', speaking=[], error='讨论已中断，可以从已保存的进度继续')
             raise
         except Exception as exc:
-            log.warning('Discussion %s failed in round %s (%s)', state['id'], state['round'], type(exc).__name__)
+            log.warning('Discussion {} failed in round {} ({})', state['id'], state['round'], type(exc).__name__)
             error = str(exc) if type(exc) in (ValueError, TimeoutError) else '模型请求失败，请检查模型配置后继续'
             self.save(state, status='failed', stage='idle', speaking=[], error=error)
 

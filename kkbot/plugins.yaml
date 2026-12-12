@@ -1,5 +1,8 @@
 # Application Runtime only. Task and Web Server plugins are declared in their composition modules.
 plugins:
+  logging:
+    enabled: true
+    entry: kkbot.plugins.observability.logging.main:LoggingPlugin
   plugin-manager:
     enabled: true
     entry: kkbot.plugins.plugin_manager.main:PluginManagerPlugin

@@ -73,6 +73,10 @@ def load_plugin_registry(path):
         except (OSError, TypeError, ModuleNotFoundError, ValueError) as exc:
             raise PluginError(f'{name}: cannot read default configuration: {exc}') from exc
         instances.extend(create_plugins([cls], {name: _merge_config(defaults, overrides)}))
+    # Registries created before logging existed keep getting the coloured sinks.
+    if 'logging' not in entries and any(p.name == 'server' for p in instances):
+        from .observability.logging import LoggingPlugin
+        instances.insert(0, LoggingPlugin({}))
     # Registries created before inspection existed remain usable without rewriting them.
     if 'inspection' not in entries and any(p.name == 'server' for p in instances):
         from .observability.inspection import InspectionPlugin

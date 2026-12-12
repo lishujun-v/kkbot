@@ -7,3 +7,4 @@ data/.settings-*
 *.egg-info/
 .kkbot-uv-cache/
 /sessions/
+.DS_Store

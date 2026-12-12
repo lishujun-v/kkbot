@@ -1,9 +1,12 @@
 """Implementation of the flow capabilities."""
-import logging
 import time
+from ...observability.logging import get_logger
 from ....contracts import Result
 from ...model.nodes import usage_event
 from ..environment import selected_model
+
+log = get_logger(__name__)
+
 
 def create_nodes(config, initial_model, prepare=lambda messages, tools: messages, task_guidance='', extra_guidance=None):
     async def start(_: dict) -> Result:
@@ -74,7 +77,7 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
             if message.get('role') == 'assistant' and not message.get('tool_calls') and isinstance(text, str) and text.strip():
                 answer = notice + '\n\n' + text
         except Exception as exc:
-            logging.getLogger(__name__).warning('Finalization failed: %s', type(exc).__name__)
+            log.warning('Finalization failed: {}', type(exc).__name__)
         return Result(set={'final_answer': answer}, append={'messages': [{'role': 'assistant', 'content': answer}]})
 
     return {'start': start, 'context': context, 'gate': gate, 'route': route, 'end': end}

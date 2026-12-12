@@ -1,13 +1,13 @@
 """Bound model requests while preserving conversation and tool-call boundaries."""
 import json
-import logging
 from copy import deepcopy
 
+from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
 from ...model.nodes import usage_event
 from ..environment import ENVIRONMENT, execution_mode, selected_model
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 SUMMARY_PREFIX = '[Earlier conversation summary]\n'
 SUMMARY_ACK = 'I will use this summary as prior conversation context.'
 

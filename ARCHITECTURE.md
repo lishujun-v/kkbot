@@ -33,7 +33,7 @@ Web Server Runtime 的 `model/auxiliary` 插件通过 `web.auxiliary-models` 提
 | `kkapps/` | 应用清单与资源服务；`authoring` 负责发布工具和开发指南 |
 | `messaging/` | Inbox、消息处理和 Outbox |
 | `sessions/` | 会话持久化、历史恢复和会话命令 |
-| `observability/` | 任务轨迹和插件依赖观测 |
+| `observability/` | 任务轨迹、插件依赖观测和 loguru 日志输出 |
 | `model/`、`settings/`、`server/` 等 | 共享模型服务、配置、Web 接口及独立产品功能 |
 
 `agent/orchestrator` 编排任务级的上下文、Loop 和收尾；`agent/round_orchestrator` 提供循环内的模型决策；`agent/tools/executor` 分发工具调用。`agent/flow` 提供上下文组装、循环门控、模型结果判断和收尾服务。`agent/context` 提供 `context.prepare`，处理模型输入预算和 Auto Compact。

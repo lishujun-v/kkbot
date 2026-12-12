@@ -2,7 +2,6 @@
 import asyncio
 import itertools
 import json
-import logging
 import os
 import subprocess
 import time
@@ -11,6 +10,7 @@ from datetime import datetime, timezone
 from importlib.resources import files
 from pathlib import Path
 
+from ..observability.logging import get_logger
 from ..base import BuiltinPlugin
 from ..messaging.message_processor import TERMINAL_EVENTS
 from .git import apply_version, candidate_diff, checkout, git, git_target, snapshot
@@ -21,7 +21,7 @@ from .store import ACTIVE, EvolutionStore
 EVOLUTION = 'task.evolution'
 SESSION_PREFIX = 'evolution-'
 SOURCE = Path(__file__).resolve().parents[3]
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 def now():
@@ -484,7 +484,7 @@ class Evolution:
             if started and not terminal:
                 emit({'type': 'error', 'message': str(exc)[:4000]})
             self.store.update(task_id, status='failed', message=str(exc)[:4000])
-            log.warning('Evolution task failed id=%s: %s', task_id, exc)
+            log.warning('Evolution task failed id={}: {}', task_id, exc)
         finally:
             self.by_run.pop(run_id, None)
             self.running.pop(task_id, None)

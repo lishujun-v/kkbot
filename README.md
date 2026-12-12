@@ -64,7 +64,19 @@ WebUI 与 Agent Server 由同一个只监听本机的服务提供；前端通过
 
 在 Workbench 或任务文件侧栏选中文字，点击「添加到对话」，即可在输入框上方查看、展开或移除引用。发送后，Agent 会收到选中文字、来源文件路径、附近内容和可获取的源码行号，引用也会随会话保存，方便追问。每条消息最多引用 5 段，每段最多 4000 字。PDF 使用浏览器自带的查看器，可复制选区并粘贴到预览底部的引用框。图片、音视频和无文字层的 PDF 没有可直接引用的文字。
 
-启动时，服务端会在终端输出 WebSocket、执行步骤和模型请求的状态及耗时。日志不记录 API Key。
+启动时，服务端会在终端输出 WebSocket、执行步骤和模型请求的状态及耗时。日志统一由 loguru 输出，每个插件固定一种颜色，方便在混杂的后台输出里分辨来源；输出重定向到文件或管道时自动去掉颜色，异常带完整调用栈。级别、颜色和可选的日志文件在 `logging` 插件的配置里调整，写入 `~/.kkbot/plugins.yaml`：
+
+```yaml
+plugins:
+  logging:
+    enabled: true
+    config:
+      level: DEBUG                              # 默认 INFO，DEBUG 会放行第三方库日志
+      color: true                               # 默认按输出目标自动判断
+      file: ~/.kkbot/logs/kkbot.log             # 默认不写文件，单文件 10 MB、保留 5 份
+```
+
+日志不记录 API Key，异常默认也不打印局部变量。日志文件和它所在目录与 `~/.kkbot` 的其他数据一样只允许当前用户读写。
 
 排查工具循环时，可在服务端终端或 `~/.kkbot/workspace/sessions/<任务ID>.jsonl` 中搜索 `model_exchange`。OpenAI 和 Anthropic 适配器完成一轮请求后，会记录实际发出的系统提示与消息的指纹、返回的 thinking 指纹和工具调用指纹。工具调用指纹忽略调用 ID 和 JSON 参数的键顺序。若同一模型在同一任务或计划步骤内出现 `input_changed: true` 和 `repeated_thinking_and_calls: true`，表示本轮输入有变化，但 thinking 和工具调用与记录中的上一轮相同。这些诊断行只记录指纹和计数，不记录提示词、思考正文、工具参数、工具结果或凭据。
 
@@ -106,11 +118,12 @@ OpenAI Chat Completions 和 Anthropic Messages 模型请求使用流式响应。
 ## 结构与测试
 
 - `kkbot/cordis.py`：插件生命周期、依赖和服务管理；`kkbot/cli.py`：启动入口。
+- `kkbot/plugins/observability/logging/`：日志插件，用 loguru 输出、按插件配色并桥接标准库日志。其他插件 `from ..observability.logging import get_logger` 直接使用，不声明服务依赖。
 - `~/.kkbot/plugins.yaml`：应用级插件注册。
 - `kkbot/plugins/agent/`：任务入口、执行策略、上下文插件和工具插件。
 - `kkbot/plugins/messaging/`：消息队列与任务消费。
 - `kkbot/plugins/sessions/`：会话持久化与会话命令。
-- `kkbot/plugins/observability/`：执行轨迹与插件依赖图。
+- `kkbot/plugins/observability/`：执行轨迹、插件依赖图和日志输出。
 - `kkbot/plugins/model/`：模型协议适配器。
 - `kkbot/plugins/settings/`：本地配置持久化。
 - `kkbot/plugins/server/`：本地静态文件与流式 API。

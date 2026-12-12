@@ -1,12 +1,12 @@
 """Per-task trace plugin and append-only session recording."""
 import json
-import logging
 import os
 from datetime import datetime, timezone
 
+from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 def timestamp():
@@ -23,7 +23,7 @@ class SessionTrace:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             self.stream = os.fdopen(fd, 'w', encoding='utf-8')
-            log.info('Session trace: %s', self.path)
+            log.info('Session trace: {}', self.path)
         except OSError:
             log.exception('Unable to create session trace')
 

@@ -1,4 +1,7 @@
 plugins:
+  logging:
+    enabled: true
+    entry: kkbot.plugins.observability.logging.main:LoggingPlugin
   settings:
     enabled: true
     entry: kkbot.plugins.settings.main:SettingsPlugin
