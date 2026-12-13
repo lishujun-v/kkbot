@@ -388,7 +388,7 @@ export function apply(ctx) {
   }
   ctx.onDispose(() => { leave(); browser.dispose(); graph.dispose(); });
   ctx.onDispose(navigation.register({
-    id: 'materials', label: '资料空间', icon: 'folder', order: 10, panel,
+    id: 'materials', panel,
     enter() {
       if (active) return;
       active = true;

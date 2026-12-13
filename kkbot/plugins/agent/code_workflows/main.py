@@ -11,6 +11,7 @@ from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
 from ...model.nodes import usage_event
 from ..environment import ENVIRONMENT, selected_model
+from ..task_modes import current_task_mode
 
 log = get_logger(__name__)
 PLAYBOOK_TOOL = 'load_playbook'
@@ -80,7 +81,7 @@ class CodeWorkflowsPlugin(BuiltinPlugin):
                     summary['summary'] = value.get('description') or 'Use read_skill when the full guidance is needed.'
                 messages[index] = {**message, 'content': json.dumps(summary, ensure_ascii=False)}
 
-            if config.task_mode != 'code' or not messages or messages[0].get('role') != 'system':
+            if current_task_mode(config) != 'code' or not messages or messages[0].get('role') != 'system':
                 return
             lines = []
             if active:
@@ -93,18 +94,20 @@ class CodeWorkflowsPlugin(BuiltinPlugin):
                 messages[0] = {**system, 'content': system['content'] + '\n\n' + '\n'.join(lines)}
 
         ctx.on('context.project', project)
-        if config.task_mode != 'code':
+        if not config.controls and config.task_mode != 'code':
             return
 
         index = '\n'.join(f"- {name}: {item['when']}" for name, item in playbooks.items())
 
-        def guidance(_state):
+        def restore(_state):
             resume = config.resume_workflow or {}
             if resume.get('name') in playbooks:
                 select(resume['name'], 'resume')
             for item in resume.get('evidence', []):
                 evidence.append(item)
                 emit('code_command_evidence', **item, inherited=True)
+
+        def guidance(_state):
             return (
                 '代码工作流索引。小改动可直接执行。其他任务按主要交付目标选择一个工作流，'
                 '用 load_playbook 获取正文和推荐技能。只有用户目标改变或已有分类不合适时再切换。\n'
@@ -124,7 +127,7 @@ class CodeWorkflowsPlugin(BuiltinPlugin):
 
         async def before_plan(state):
             nonlocal selection_attempted
-            if active or selection_attempted or config.agent_mode != 'plan':
+            if current_task_mode(config) != 'code' or active or selection_attempted or config.agent_mode != 'plan':
                 return
             selection_attempted = True
             request = state['user_input']
@@ -151,7 +154,7 @@ class CodeWorkflowsPlugin(BuiltinPlugin):
 
         def record(call, outcome, step_id):
             fn = call['function']
-            if fn['name'] != 'bash':
+            if current_task_mode(config) != 'code' or fn['name'] != 'bash':
                 return
             try:
                 args = json.loads(fn['arguments'])
@@ -172,13 +175,19 @@ class CodeWorkflowsPlugin(BuiltinPlugin):
             evidence.append(item)
             emit('code_command_evidence', **item)
 
-        ctx.on('context.guidance', guidance)
+        if config.task_mode == 'code':
+            ctx.on('context.guidance', restore)
+        if config.controls:
+            ctx.on('task_mode.guidance', lambda mode: guidance(mode) if mode == 'code' else '')
+        else:
+            ctx.on('context.guidance', guidance)
         ctx.on('agent.before_plan', before_plan)
         ctx.on('tool.finished', record)
         ctx.effect(ctx.get('tool.registry').register(
             PLAYBOOK_TOOL, 'Load one code workflow by its catalog ID. Call before starting a substantial code task.',
             {'type': 'object', 'properties': {'name': {'type': 'string', 'enum': list(playbooks)}},
-             'required': ['name'], 'additionalProperties': False}, load_playbook))
+             'required': ['name'], 'additionalProperties': False}, load_playbook,
+            available=lambda: current_task_mode(config) == 'code'))
 
 
 Plugin = CodeWorkflowsPlugin

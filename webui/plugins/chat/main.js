@@ -1,3 +1,4 @@
+import {turnList} from './turn-list.js';
 import {setupConfirmation} from './confirmation.js';
 import {chooseProjectDirectory} from './project-picker.js';
 import {startRun, resumeRun, updateRunSettings} from '../../transport.js';
@@ -172,6 +173,18 @@ export function latestModelUsage(session) {
     if(usage)return usage;
   }
   return null;
+}
+// /compact 只写压缩检查点，不会新增 model_usage 事件；后端在检查点更新后下发估算值，
+// 否则指示器会一直停在上一次真实调用的数字上。
+export function contextUsageView(session) {
+  const reported=latestModelUsage(session);
+  const estimate=session?.context_estimate;
+  if(estimate?.tokens != null){
+    const capacity=reported?.context_window ?? null;
+    return {...formatContextUsage({input_tokens:estimate.tokens,context_window:capacity}),
+      detail:`压缩后的上下文估算（token）：${exactTokens(estimate.tokens)}${capacity == null ? '' : ` / ${exactTokens(capacity)}`}，不含 system prompt 与工具 schema；下一次对话后按真实用量显示。`};
+  }
+  return reported ? formatContextUsage(reported) : null;
 }
 export const inject = ['dom', 'flow', 'models', 'preferences', 'sessions', 'projects', 'message.renderer', 'trajectory', 'task.artifacts', 'workbench', 'plan.view', 'kkapps.preview'];
 export function apply(ctx) {
@@ -421,14 +434,36 @@ export function apply(ctx) {
     }
     if(!projectsCollapsed)showMore(history,visibleProjects.length-projectsLimit,()=>{projectsLimit+=10;renderHistory();});
   }
+  const turns=turnList(conversation,messages,()=>renderChat(),run=>{
+    const views=processViews.get(run), states=processState.get(run);
+    if(views && states)for(const [key,previous] of views){
+      const state=states.get(key);
+      if(state){
+        state.scrollTop=previous.scrollTop;
+        state.follow=previous.scrollHeight-previous.scrollTop-previous.clientHeight < 32;
+      }
+    }
+    processViews.delete(run);
+  });
+  ctx.onDispose(turns.dispose);
+  let deferred=false;
+  const resumeChat=()=>{if(deferred)renderChat({follow:true});};
+  globalThis.addEventListener?.('hashchange',resumeChat);
+  ctx.onDispose(()=>globalThis.removeEventListener?.('hashchange',resumeChat));
   function renderChat({follow=false}={}){
+    if(conversation.parentElement?.classList.contains('has-navigation-page')){
+      deferred=true;
+      clearDurations();
+      return;
+    }
+    deferred=false;
     liveDurations=[];
     artifacts.update(current);
     planView.update(current);
-    const usage=latestModelUsage(current);
+    const usage=contextUsageView(current);
     contextUsage.hidden=!usage;
     if(usage){
-      const {text,detail,ratio}=formatContextUsage(usage);
+      const {text,detail,ratio}=usage;
       contextLabel.textContent=text;
       contextUsage.title=detail;
       contextUsage.style.setProperty('--context-used',`${ratio ?? 0}%`);
@@ -454,28 +489,20 @@ export function apply(ctx) {
       if(!liveDurations.length)clearDurations();
       return;
     }
-    if(current){
-      for(const run of current.runs){
-        const views=processViews.get(run), states=processState.get(run);
-        if(views && states) for(const [key,previous] of views){
-          const state=states.get(key);
-          if(state){state.scrollTop=previous.scrollTop;state.follow=previous.scrollHeight-previous.scrollTop-previous.clientHeight < 32;}
-        }
-      }
-    }
+    const runs=current?.runs || [];
     if(messages.parentNode!==conversation)conversation.replaceChildren(messages);
-    messages.replaceChildren();
-    if(!current?.runs.length){clearDurations();messages.innerHTML='<div class="welcome"><h1>Hey，你来啦！</h1><p>今天想一起做点什么？</p></div>';return;}
-    for(const run of current.runs){
+    const restoreProcesses=[];
+    turns.update(runs,conversationPosition.follow,processing,run=>{
+      const turn={};
       const user=document.createElement('article');user.className='message user';
       const bubble=document.createElement('div');bubble.className='bubble';
       bubble.textContent=run.prompt;
       if(run.file_references?.length) bubble.append(referenceList(run.file_references));
-      user.append(bubble);messages.append(user);
+      user.append(bubble);
       const reply=document.createElement('article');reply.className='message assistant';
       reply.innerHTML='<div class="answer"><div class="reply-content"></div></div>';
       const body=reply.querySelector('.reply-content');
-      messages.append(reply);
+      turn.nodes=[user,reply];
       const timeline=buildTimeline(run.events), response=run.events.find(event=>event.type==='response'), liveAnswer=streamingAnswer(run.events);
       const groups=groupTimeline(timeline);
       const {start,end}=runTiming(run), clock=run.status==='running' ? liveClocks.get(run) : null;
@@ -499,36 +526,57 @@ export function apply(ctx) {
         summary.onclick=()=>{state.open=!process.open;};
         const scroller=document.createElement('div');scroller.className='run-process-scroll';
         scroller.setAttribute('tabindex','0');scroller.setAttribute('aria-label','思考与工具执行过程');
-        const thinkingPreviews=[];
-        const expanded=openThinking.get(run) || new Set();openThinking.set(run,expanded);
-        for(const {index,item} of group.items){
-          if(item.type==='thinking'){
-            const details=document.createElement('details');details.className='process-thinking';details.open=expanded.has(index);
-            const summary=document.createElement('summary');
-            const label=document.createElement('span');label.className='thinking-label';label.textContent='思考';
-            const preview=document.createElement('span');preview.className='thinking-preview';preview.textContent=item.text.replace(/\s+/g,' ').trim();
-            const active=item.end===undefined && isThinkingActive(run.events,timeline,index,run.status);
-            summary.append(label,preview);
-            summary.onclick=()=>details.open?expanded.delete(index):expanded.add(index);
-            const content=document.createElement('div');content.className='process-content thinking-content';content.innerHTML=renderer.render(item.text);
-            details.append(summary,content);scroller.append(details);thinkingPreviews.push({preview,active});
-          }else if(item.type==='tool'){
-            const event=item.event, row=document.createElement('div');row.className='process-tool';
-            let args;try{args=JSON.parse(event.arguments);}catch{args={command:event.arguments};}
-            row.innerHTML='<details class="tool"><summary><span class="tool-name">'+esc(event.tool)+'</span><code class="tool-command">'+esc(args.command || event.arguments || '')+'</code><span class="tool-status">执行中</span></summary><div><strong>参数</strong><pre>'+esc(event.arguments || '')+'</pre><div class="tool-output"></div></div></details>';
-            const details=row.querySelector('details'), key=(run.id || current.id)+':'+event.call_id;
-            details.open=openTools.has(key);details.querySelector('summary').onclick=()=>details.open?openTools.delete(key):openTools.add(key);
-            if(item.result!==null){
-              const result=item.result, failed=result?.error || (typeof result?.exit_code==='number' && result.exit_code!==0);
-              row.querySelector('.tool-status').textContent=failed?'执行失败':'已完成';
-              row.querySelector('.tool-output').innerHTML='<strong>执行结果</strong><pre>'+esc(typeof result==='string'?result:JSON.stringify(result,null,2))+'</pre>';
+        process.append(summary,scroller);body.append(process);
+        const populate=()=>{
+          if(!process.open || views.has(group.index))return;
+          views.set(group.index,scroller);
+          const thinkingPreviews=[];
+          const expanded=openThinking.get(run) || new Set();openThinking.set(run,expanded);
+          for(const {index,item} of group.items){
+            if(item.type==='thinking'){
+              const details=document.createElement('details');details.className='process-thinking';details.open=expanded.has(index);
+              const summary=document.createElement('summary');
+              const label=document.createElement('span');label.className='thinking-label';label.textContent='思考';
+              const preview=document.createElement('span');preview.className='thinking-preview';preview.textContent=item.text.replace(/\s+/g,' ').trim();
+              const active=item.end===undefined && isThinkingActive(run.events,timeline,index,run.status);
+              summary.append(label,preview);
+              summary.onclick=()=>details.open?expanded.delete(index):expanded.add(index);
+              const content=document.createElement('div');content.className='process-content thinking-content';
+              const showThinking=()=>{if(details.open && !content.hasChildNodes())content.innerHTML=renderer.render(item.text);};
+              details.ontoggle=showThinking;
+              if(details.open)showThinking();
+              details.append(summary,content);scroller.append(details);thinkingPreviews.push({preview,active});
+            }else if(item.type==='tool'){
+              const event=item.event, row=document.createElement('div');row.className='process-tool';
+              let args;try{args=JSON.parse(event.arguments);}catch{args={command:event.arguments};}
+              row.innerHTML='<details class="tool"><summary><span class="tool-name">'+esc(event.tool)+'</span><code class="tool-command">'+esc(args.command || event.arguments || '')+'</code><span class="tool-status">执行中</span></summary><div><strong>参数</strong><pre>'+esc(event.arguments || '')+'</pre><div class="tool-output"></div></div></details>';
+              const details=row.querySelector('details'), key=(run.id || current.id)+':'+event.call_id;
+              details.open=openTools.has(key);details.querySelector('summary').onclick=()=>details.open?openTools.delete(key):openTools.add(key);
+              if(item.result!==null){
+                const result=item.result, failed=result?.error || (typeof result?.exit_code==='number' && result.exit_code!==0);
+                row.querySelector('.tool-status').textContent=failed?'执行失败':'已完成';
+                const output=row.querySelector('.tool-output');
+                const showOutput=()=>{
+                  if(!details.open || output.hasChildNodes())return;
+                  const pre=document.createElement('pre');
+                  pre.textContent=typeof result==='string'?result:JSON.stringify(result,null,2);
+                  output.innerHTML='<strong>执行结果</strong>';
+                  output.append(pre);
+                };
+                details.ontoggle=showOutput;
+                if(details.open)showOutput();
+              }
+              scroller.append(row);
             }
-            scroller.append(row);
           }
-        }
-        process.append(summary,scroller);body.append(process);views.set(group.index,scroller);
-        for(const {preview,active} of thinkingPreviews)preview.scrollLeft=active?preview.scrollWidth:0;
-        scroller.scrollTop=state.follow?scroller.scrollHeight:state.scrollTop;
+          const restore=()=>{
+            for(const {preview,active} of thinkingPreviews)if(active)preview.scrollLeft=preview.scrollWidth;
+            scroller.scrollTop=state.follow?scroller.scrollHeight:state.scrollTop;
+          };
+          return restore;
+        };
+        process.ontoggle=()=>populate()?.();
+        if(process.open)restoreProcesses.push(populate());
       }
       if(response || liveAnswer){
         const answer=document.createElement('div');answer.className='final-answer';
@@ -548,7 +596,7 @@ export function apply(ctx) {
         const row=document.createElement('div');row.className='run-error';
         const error=[...run.events].reverse().find(e=>e.type==='error');row.textContent=run.status==='failed'?'任务失败：'+(error?.message || '未知错误'):run.status==='cancelled'?'任务已停止':'任务因服务重启中断';
         const trace=document.createElement('button');trace.textContent='查看轨迹';trace.onclick=()=>trajectory.open(run);row.append(trace);
-        const retry=document.createElement('button');retry.textContent='重试';retry.disabled=processing;retry.onclick=()=>runTurn({
+        const retry=document.createElement('button');retry.textContent='重试';retry.disabled=processing;turn.retry=retry;retry.onclick=()=>runTurn({
           prompt:run.prompt,model_id:run.model_id,workdir:run.workdir,execution_mode:run.execution_mode,
           task_mode:run.task_mode,
           file_references:run.file_references,
@@ -590,7 +638,14 @@ export function apply(ctx) {
         }
         if(footer.children.length)body.append(footer);
       }
+      return turn;
+    });
+    if(!runs.length){
+      clearDurations();
+      messages.innerHTML='<div class="welcome"><h1>Hey，你来啦！</h1><p>今天想一起做点什么？</p></div>';
+      return;
     }
+    for(const restore of restoreProcesses)restore();
     restoreScrollPosition(conversation,conversationPosition);
     if(!liveDurations.length)clearDurations();
   }
@@ -731,6 +786,7 @@ export function apply(ctx) {
         selectView('chat');
         await refresh();
       }
+      if(result.context_estimate && current)current.context_estimate=result.context_estimate;
       if(result.before_tokens != null){
         status.textContent=`${result.message}，估算 ${formatTokenCount(result.before_tokens)} → ${formatTokenCount(result.after_tokens)} tokens`;
       }else status.textContent=result.message || '已新建会话';
@@ -819,7 +875,7 @@ export function apply(ctx) {
     execution.message=execution.stopping ? '正在停止任务…' : message;
     if(current===execution.session && !commandBusy && status.textContent!==execution.message)status.textContent=execution.message;
   }
-  const controlFields=['model_id','reasoning_effort','execution_mode'];
+  const controlFields=['model_id','reasoning_effort','execution_mode','task_mode'];
   let syncingRunControls=false;
   function readRunControls(run,event){
     for(const key of controlFields)if(Object.hasOwn(event,key))run[key]=event[key];
@@ -828,10 +884,12 @@ export function apply(ctx) {
     const settings={...execution.run,...execution.selection};
     syncingRunControls=true;
     try{
-      const mode=$('execution-mode');
-      if(settings.execution_mode && mode.value!==settings.execution_mode){
-        mode.value=settings.execution_mode;
-        mode.dispatchEvent(new Event('change',{bubbles:true}));
+      for(const field of ['execution_mode','task_mode']){
+        const mode=$(field.replace('_','-'));
+        if(settings[field] && mode.value!==settings[field]){
+          mode.value=settings[field];
+          mode.dispatchEvent(new Event('change',{bubbles:true}));
+        }
       }
       models.setRunSelection?.(settings.model_id,settings.reasoning_effort);
     }finally{syncingRunControls=false;}
@@ -842,11 +900,14 @@ export function apply(ctx) {
     if(updateRunSettings(execution.run.id,changes))execution.selection={...execution.selection,...changes};
   }
   const changeModel=event=>changeRunControls(event.detail);
+  const changeTask=()=>changeRunControls({task_mode:$('task-mode').value});
   const changeMode=()=>changeRunControls({execution_mode:$('execution-mode').value});
   $('model-select').addEventListener('run-settings-change',changeModel);
+  $('task-mode').addEventListener('change',changeTask);
   $('execution-mode').addEventListener('change',changeMode);
   ctx.onDispose(()=>{
     $('model-select').removeEventListener('run-settings-change',changeModel);
+    $('task-mode').removeEventListener('change',changeTask);
     $('execution-mode').removeEventListener('change',changeMode);
   });
   function showRunInteraction(execution){
@@ -924,7 +985,15 @@ export function apply(ctx) {
       event.timestamp ??= new Date(clock ? currentTime(clock) : Date.now()).toISOString();
       const time=eventTime(event);
       if(time!==null)liveClocks.set(run,{time,received:performance.now()});
-      run.events.push(event);if(event.run_id)run.id=event.run_id;
+      const previous=run.events.at(-1);
+      const continued=event.type==='model_delta' && ['thinking','content'].includes(event.kind) &&
+        previous?.type===event.type && previous.kind===event.kind && previous.iteration===event.iteration &&
+        previous.step_id===event.step_id && previous.scope===event.scope;
+      if(continued){
+        previous.content=(previous.content || '')+(event.content || '');
+        previous.event_seq=event.event_seq;
+      }else run.events.push(event);
+      if(event.run_id)run.id=event.run_id;
       if(visible)flow.event(event);
       if(modelWaitTimer!==null){clearTimeout(modelWaitTimer);modelWaitTimer=null;}
       run.awaitingModel=false;
@@ -955,7 +1024,7 @@ export function apply(ctx) {
         setRunStatus(execution,request?.type==='user_question'?'等待你的回答…':request?'等待授权…':'正在处理任务…');
         if(visible)syncRunConfirmation(execution);
       }
-      else if(event.type==='model_delta' && event.kind==='content' && !streamingAnswer(run.events.slice(0,-1))){
+      else if(event.type==='model_delta' && event.kind==='content' && !continued && !streamingAnswer(run.events.slice(0,-1))){
         for(const state of processState.get(run)?.values() || [])state.open=false;
       }
       else if(terminalEvents.includes(event.type)){

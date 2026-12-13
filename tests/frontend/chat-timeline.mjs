@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {buildTimeline, groupTimeline, streamingAnswer, isThinkingActive, captureScrollPosition, restoreScrollPosition, formatTokenCount, formatContextUsage, formatTurnUsage, latestModelUsage} from '../../webui/plugins/chat/main.js';
+import {buildTimeline, groupTimeline, streamingAnswer, isThinkingActive, captureScrollPosition, restoreScrollPosition, formatTokenCount, formatContextUsage, formatTurnUsage, latestModelUsage, contextUsageView} from '../../webui/plugins/chat/main.js';
 import {eventTime, formatDuration, processTiming, runTiming} from '../../webui/plugins/chat/timing.js';
 assert.equal(formatTokenCount(999),'999');
 assert.equal(formatTokenCount(12000),'12k');
@@ -32,6 +32,15 @@ const priorUsage={type:'model_usage',input_tokens:12000};
 const currentUsage={type:'model_usage',input_tokens:12234};
 assert.equal(latestModelUsage({runs:[{events:[priorUsage]},{events:[currentUsage,auxiliaryUsage,childUsage,{type:'response'}]},{events:[]}]}),currentUsage);
 assert.equal(latestModelUsage(null),null);
+// /compact 只写压缩检查点，不会新增 model_usage 事件；此时指示器改用后端下发的压缩估算。
+const reportedUsage={type:'model_usage',input_tokens:64135,context_window:250000,context_percent:25.65};
+const compacted={runs:[{events:[reportedUsage]}],context_estimate:{tokens:2800,through_run:258}};
+assert.equal(contextUsageView(compacted).text,'ctx 2.8K / 250K · 1.12%');
+assert.match(contextUsageView(compacted).detail,/压缩后的上下文估算.*2800 \/ 250000.*下一次对话后/);
+assert.equal(contextUsageView({runs:[{events:[reportedUsage]}]}).text,'ctx 64.1K / 250K · 25.65%');
+assert.equal(contextUsageView({runs:[],context_estimate:{tokens:1500,through_run:3}}).text,'ctx 1.5K / — · —%');
+assert.equal(contextUsageView({runs:[]}),null);
+assert.equal(contextUsageView(null),null);
 const events=[
   {type:'model_delta',iteration:1,kind:'thinking',content:'思'},
   {type:'model_delta',iteration:1,kind:'thinking',content:'考'},

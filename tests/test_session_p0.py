@@ -32,6 +32,25 @@ class SessionStoreTests(unittest.TestCase):
 
 
 class SessionProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_chat_replay_keeps_cursor_and_full_log(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SessionStore(root)
+            self.addCleanup(store.close)
+            store.start('s', 'r', 'hello', None, root)
+            delta = {'type': 'model_delta', 'kind': 'thinking', 'iteration': 1}
+            store.event('r', {**delta, 'content': 'a'})
+            _, seq = store.append_event('r', {**delta, 'content': 'b'})
+            store.event('r', {'type': 'round_checkpoint', 'messages': [{'role': 'user', 'content': 'hello'}]})
+            store.event('r', {'type': 'plan_step_report'})
+            store.event('r', {**delta, 'kind': 'content', 'content': 'c'})
+            store.event('r', {**delta, 'kind': 'content', 'content': 'd', 'iteration': 2})
+            events = (await store.display('s'))['runs'][0]['events']
+            self.assertEqual([e['content'] for e in events], ['ab', 'c', 'd'])
+            self.assertEqual(events[0]['event_seq'], seq)
+            store.event('r', {'type': 'response', 'content': 'done'})
+            self.assertEqual([e['type'] for e in store.events_after('r', events[-1]['event_seq'])], ['response'])
+            self.assertEqual(len(store.get('s')['runs'][0]['events']), 7)
+
     async def test_selected_task_mode_reaches_model_and_session_history(self):
         with tempfile.TemporaryDirectory() as root:
             paths = initialize(AppPaths(Path(root) / '.kkbot'), legacy_data=Path(root) / 'missing')

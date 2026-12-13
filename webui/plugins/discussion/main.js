@@ -34,7 +34,7 @@ export function apply(ctx) {
       </div>
     </div>`;
   ctx.onDispose(navigation.register({
-    id: 'discussion', label: '讨论空间', icon: 'messages-square', order: 40, panel,
+    id: 'discussion', panel,
   }));
 
   const directory = panel.querySelector('.discussion-directory');

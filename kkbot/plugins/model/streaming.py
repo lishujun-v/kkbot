@@ -5,7 +5,7 @@ import math
 import os
 import aiohttp
 from ..observability.logging import get_logger
-from .providers import OUTPUT_LIMIT_MESSAGE, TemporaryProviderError, UnsupportedReasoning, rejects_reasoning
+from .providers import OUTPUT_LIMIT_MESSAGE, TemporaryProviderError, check_request_options
 
 log = get_logger(__name__)
 
@@ -63,12 +63,12 @@ async def _events(url, body, headers):
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(url, json=body, headers=headers) as response:
                 response_started = True
-                if response.status in (400, 422) and any(
-                    key in body for key in ('thinking_token_budget', 'reasoning_effort', 'thinking')
-                ):
-                    error_text = (await response.content.read(8192)).decode('utf-8', errors='replace')
-                    if rejects_reasoning(response.status, body, error_text):
-                        raise UnsupportedReasoning('模型服务不支持请求中的推理参数')
+                if response.status in (400, 422):
+                    try:
+                        raw = await response.content.readexactly(8192)
+                    except asyncio.IncompleteReadError as exc:
+                        raw = exc.partial
+                    check_request_options(response.status, body, raw.decode('utf-8', errors='replace'))
                 if response.status == 400 and body.get('stream_options'):
                     raise UnsupportedStreamOptions('模型服务不支持流式 usage 参数')
                 if response.status >= 400:

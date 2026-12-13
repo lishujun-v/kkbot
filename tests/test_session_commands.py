@@ -105,6 +105,10 @@ async def exercise_session_commands(tmp_path):
             stats = await read_frame()
             assert stats['type'] == 'result'
             assert stats['after_tokens'] < stats['before_tokens']
+            # The streamed result frame carries the post-compaction estimate so the WebUI can
+            # refresh the context meter before the next model call reports real usage.
+            assert stats['context_estimate']['tokens'] == stats['after_tokens']
+            assert sessions.get(session_id)['context_estimate'] == stats['context_estimate']
             while True:
                 event = await asyncio.wait_for(socket.receive_json(), 3)
                 if event['type'] in ('response', 'error'):

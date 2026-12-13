@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from aiohttp import web
@@ -87,6 +88,18 @@ class Creation:
                 notes TEXT NOT NULL, strokes TEXT NOT NULL, revision INTEGER NOT NULL, updated TEXT NOT NULL
             )''')
 
+            db.execute("""CREATE TABLE IF NOT EXISTS note_changes (
+                project_id TEXT NOT NULL, revision INTEGER NOT NULL, updated TEXT NOT NULL,
+                changes TEXT NOT NULL, PRIMARY KEY(project_id, revision)
+            )""")
+
+    def history(self, project_id):
+        self.get(project_id)
+        with closing(self.connect()) as db:
+            rows = db.execute("""SELECT revision, updated, changes FROM note_changes
+                                 WHERE project_id=? ORDER BY revision DESC LIMIT 30""", (project_id,))
+            return [{**row, 'changes': json.loads(row['changes'])} for row in rows]
+
     def list(self):
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute(
@@ -120,13 +133,24 @@ class Creation:
     def save(self, project_id, payload):
         project = self.get(project_id)
         title, notes, strokes, revision = validate_content(payload, len(project['notes']))
+        if type(revision) is not int or revision != project['revision']:
+            raise Conflict('项目已在其他窗口修改。请先复制当前改动，再重新打开项目。')
+        updated = datetime.now(timezone.utc).isoformat()
+        changes = [{'section': i, 'before': old, 'after': new}
+                   for i, (old, new) in enumerate(zip(project['notes'], notes)) if old != new]
         with closing(self.connect()) as db, db:
             result = db.execute('UPDATE projects SET title=?, notes=?, strokes=?, revision=revision+1, updated=? '
                                 'WHERE id=? AND revision=?',
                                 (title, json.dumps(notes, ensure_ascii=False), json.dumps(strokes, separators=(',', ':')),
-                                 datetime.now(timezone.utc).isoformat(), project_id, revision))
+                                 updated, project_id, revision))
             if not result.rowcount:
                 raise Conflict('项目已在其他窗口修改。请先复制当前改动，再重新打开项目。')
+            if changes:
+                db.execute('INSERT INTO note_changes VALUES (?, ?, ?, ?)',
+                           (project_id, revision + 1, updated, json.dumps(changes, ensure_ascii=False)))
+                db.execute('DELETE FROM note_changes WHERE project_id=? AND revision NOT IN '
+                           '(SELECT revision FROM note_changes WHERE project_id=? ORDER BY revision DESC LIMIT 30)',
+                           (project_id, project_id))
         return {'revision': revision + 1}
 
     def context(self, payload, session_id):
@@ -141,7 +165,7 @@ class Creation:
         if type(payload['revision']) is not int or payload['revision'] != project['revision']:
             raise ValueError('项目已更新，请重新打开后再发送')
         template = TEMPLATES[project['template']]
-        background = {'项目': project['title'], '模板': template['label'],
+        background = {'修订号': project['revision'], '项目': project['title'], '模板': template['label'],
                       '笔记': dict(zip(template['sections'], project['notes']))}
         attachment = payload['sketch']
         if project['strokes']:
@@ -157,12 +181,23 @@ class Creation:
                                                   for stroke in project['strokes'][:24]]}
         elif attachment is not None:
             raise ValueError('当前项目没有草图')
+        directory = self.workspace / 'creation' / project['id']
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if attachment is not None:
+            snapshot = directory / f".kkbot-sketch-{project['revision']}.json"
+            with NamedTemporaryFile(dir=directory, delete=False, mode='w', encoding='utf-8') as temp:
+                try:
+                    json.dump({'width': 1000, 'height': 625, 'strokes': project['strokes']}, temp,
+                              separators=(',', ':'))
+                    temp.close()
+                    Path(temp.name).replace(snapshot)
+                finally:
+                    Path(temp.name).unlink(missing_ok=True)
+            background['画板']['完整笔迹文件'] = snapshot.name
         guidance = Path(__file__).with_name('guidance.md').read_text(encoding='utf-8')
         text = guidance + json.dumps(background, ensure_ascii=False, separators=(',', ':'))
         if attachment is not None:
             text += '\n\n附件文件路径：\n- ' + str(path)
-        directory = self.workspace / 'creation' / project['id']
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         return text, directory
 
     async def handle(self, request):
@@ -171,7 +206,8 @@ class Creation:
         try:
             if request.method == 'GET':
                 if project_id:
-                    data = await asyncio.to_thread(self.get, project_id)
+                    reader = self.history if request.query.get('history') == 'notes' else self.get
+                    data = await asyncio.to_thread(reader, project_id)
                 else:
                     data = {'templates': TEMPLATES, 'projects': await asyncio.to_thread(self.list),
                             'colors': COLORS}

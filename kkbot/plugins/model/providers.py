@@ -53,6 +53,24 @@ class UnsupportedReasoning(ProviderRequestError):
     """The service explicitly rejected the request's reasoning option."""
 
 
+class UnsupportedImageInput(ProviderRequestError):
+    """The endpoint explicitly accepts text only."""
+
+
+def check_request_options(status, body, error_text):
+    # Never log the raw response. Gateways can echo credentials and user input.
+    if status not in (400, 422):
+        return
+    if any(isinstance(block, dict) and block.get('type') in ('image_url', 'image')
+           for msg in body.get('messages', []) if isinstance(msg.get('content'), list)
+           for block in msg['content']) and re.search(
+               r'only supports? text (?:modality|input)|does not support image (?:input|messages)|'
+               r'image input (?:is )?not supported|不支持图片输入|仅支持文本输入', error_text, re.I):
+        raise UnsupportedImageInput('模型服务不支持图片输入')
+    if rejects_reasoning(status, body, error_text):
+        raise UnsupportedReasoning('模型服务不支持请求中的推理参数')
+
+
 def rejects_reasoning(status, body, error_text):
     if status not in (400, 422):
         return False
@@ -77,6 +95,20 @@ async def request_with_reasoning(send, body, *, fallback_options):
         return await send(fallback), fallback
 
 
+async def request_with_options(model, send, body, messages, tools):
+    defaults = model._default_options()
+    try:
+        return await request_with_reasoning(send, body, fallback_options=defaults)
+    except UnsupportedImageInput:
+        if not model.vision:
+            raise
+        log.warning('Model service rejected image input; retrying with text and attachment paths')
+        # Remember this only on the active adapter, never modify the saved profile.
+        model.vision = False
+        fallback = {**body, 'messages': model._body(messages, tools)['messages']}
+        return await request_with_reasoning(send, fallback, fallback_options=defaults)
+
+
 def _model_source(protocol, base_url, model):
     return hashlib.sha256(json.dumps([protocol, base_url, model]).encode()).hexdigest()
 
@@ -89,9 +121,8 @@ def _post(url, body, headers):
             return json.load(response)
     except urllib.error.HTTPError as exc:
         # Provider bodies may contain secrets; don't expose them to the browser.
-        if exc.code in (400, 422) and any(key in body for key in ('thinking_token_budget', 'reasoning_effort', 'thinking')):
-            if rejects_reasoning(exc.code, body, exc.read(8192).decode('utf-8', errors='replace')):
-                raise UnsupportedReasoning('模型服务不支持请求中的推理参数') from exc
+        if exc.code in (400, 422):
+            check_request_options(exc.code, body, exc.read(8192).decode('utf-8', errors='replace'))
         error = TemporaryProviderError if exc.code in (429, 502, 503, 504) else ProviderRequestError
         raise error(f'模型服务请求失败（HTTP {exc.code}）') from exc
     except urllib.error.URLError as exc:
@@ -137,7 +168,7 @@ class OpenAICompatibleModel:
             return await asyncio.to_thread(_post, self.base_url + '/chat/completions', payload,
                                            {'Authorization': f'Bearer {self.api_key}'})
 
-        data, body = await request_with_reasoning(send, body, fallback_options=self._default_options())
+        data, body = await request_with_options(self, send, body, messages, tools)
         choice = data['choices'][0]
         if choice.get('finish_reason') == 'length':
             message = choice.get('message') or {}
@@ -166,7 +197,7 @@ class OpenAICompatibleModel:
                 return await stream_openai(self.base_url + '/chat/completions', payload,
                                            {'Authorization': f'Bearer {self.api_key}'}, emit)
 
-        message, body = await request_with_reasoning(send, body, fallback_options=self._default_options())
+        message, body = await request_with_options(self, send, body, messages, tools)
         return record_exchange(body, message)
 
 
@@ -234,7 +265,7 @@ class AnthropicModel:
             return await asyncio.to_thread(_post, _anthropic_messages_url(self.base_url), payload,
                                            {'Authorization': f'Bearer {self.api_key}', 'anthropic-version': '2023-06-01'})
 
-        data, body = await request_with_reasoning(send, body, fallback_options=self._default_options())
+        data, body = await request_with_options(self, send, body, messages, tools)
         if data.get('stop_reason') == 'max_tokens':
             blocks = data.get('content') or []
             raise ModelOutputLimitError(
@@ -261,7 +292,7 @@ class AnthropicModel:
             return await stream_anthropic(_anthropic_messages_url(self.base_url), payload,
                 {'Authorization': f'Bearer {self.api_key}', 'anthropic-version': '2023-06-01'}, emit)
 
-        message, body = await request_with_reasoning(send, body, fallback_options=self._default_options())
+        message, body = await request_with_options(self, send, body, messages, tools)
         return record_exchange(body, message)
 
 

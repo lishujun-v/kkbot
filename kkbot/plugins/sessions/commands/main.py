@@ -157,4 +157,5 @@ class SessionCommandsPlugin(BuiltinPlugin):
         after_tokens = estimate_tokens(compacted)
         log.info('Session compaction saved session={} input_estimate={} result_estimate={} elapsed={:.2f}s',
                  session_id, before_tokens, after_tokens, monotonic() - started)
-        return {'message': '已压缩会话上下文', 'before_tokens': before_tokens, 'after_tokens': after_tokens}
+        return {'message': '已压缩会话上下文', 'before_tokens': before_tokens, 'after_tokens': after_tokens,
+                'context_estimate': self.sessions.context_estimate(session_id)}

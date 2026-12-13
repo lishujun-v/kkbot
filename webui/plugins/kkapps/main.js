@@ -192,7 +192,7 @@ export function apply(ctx) {
     if (event.key === 'Escape') hideTooltip();
   }, eventOptions);
   window.addEventListener('hashchange', () => route(), eventOptions);
-  ctx.onDispose(navigation.register({id: 'kkapps', label: 'kkapps', icon: 'workbench', order: 50, panel}));
+  ctx.onDispose(navigation.register({id: 'kkapps', panel}));
   ctx.onDispose(() => { hideTooltip(); listeners.abort(); request?.abort(); });
   route();
 }

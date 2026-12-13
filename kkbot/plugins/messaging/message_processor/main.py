@@ -125,10 +125,11 @@ class MessageProcessor:
             raise ValueError('模型标识无效')
         if mode not in ('safe', 'ask', 'auto'):
             raise ValueError('执行模式无效')
+        task_mode = validate_task_mode(changes.get('task_mode', previous.task_mode))
         model = previous.model
         if (model_id, effort) != (previous.model_id, previous.reasoning_effort):
             model, model_id, effort = load_model(model_id, effort)
-        current = RunOptions(model, model_id, effort, mode)
+        current = RunOptions(model, model_id, effort, mode, task_mode)
         controls.options = current
         if self.approval and previous.execution_mode == 'ask' and mode != 'ask':
             self.approval.resolve_pending(run_id, automatic=mode == 'auto')
@@ -146,7 +147,7 @@ class MessageProcessor:
             self.persisted.add(run_id)
             self.session_ids[run_id] = session_id
 
-        controls = RunControls(RunOptions(model, model_id, reasoning_effort, execution_mode))
+        controls = RunControls(RunOptions(model, model_id, reasoning_effort, execution_mode, task_mode))
         message = IncomingMessage(run_id, session_id, prompt, history, controls, workdir,
                                   agent_mode, tuple(file_references), task_mode)
 
@@ -172,8 +173,8 @@ class MessageProcessor:
                     options['ask_user'] = lambda question: self.questions.request(item.run_id, emit, question)
                 if item.agent_mode != 'react':
                     options['agent_mode'] = item.agent_mode
-                if item.task_mode != DEFAULT_TASK_MODE:
-                    options['task_mode'] = item.task_mode
+                if selected.task_mode != DEFAULT_TASK_MODE:
+                    options['task_mode'] = selected.task_mode
                 if item.session_id and not item.file_references and is_plan_continuation(item.prompt):
                     resume = self.sessions.resumable_plan(item.session_id, item.run_id)
                     if resume:
@@ -181,7 +182,7 @@ class MessageProcessor:
                             emit({'type': 'error', 'message': f"请切换回原工作目录再继续：{resume['workdir']}"})
                             return
                         options['resume_plan'] = resume
-                    if item.task_mode == 'code':
+                    if selected.task_mode == 'code':
                         restore_workflow = getattr(self.sessions, 'resumable_code_workflow', None)
                         workflow = (restore_workflow(item.session_id, item.run_id, str(item.workdir))
                                     if restore_workflow else None)

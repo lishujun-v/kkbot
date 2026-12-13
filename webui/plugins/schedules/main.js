@@ -50,7 +50,7 @@ export function apply(ctx) {
 
   refresh.onclick = load;
   ctx.onDispose(ctx.get('navigation.ui').register({
-    id: 'schedules', label: '定时任务', icon: 'clock', order: 20, panel,
+    id: 'schedules', panel,
     enter: load,
     leave: () => request?.abort(),
   }));

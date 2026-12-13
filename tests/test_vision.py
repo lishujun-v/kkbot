@@ -42,6 +42,54 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
             unsafe = [{'role': 'user', 'content': f'x\n\n附件文件路径：\n- {outside}'}]
             self.assertEqual(prepare_images(unsafe, vision=True, upload_root=root), unsafe)
 
+    async def test_text_only_gateway_retries_sketch_once(self):
+        from aiohttp import web
+        from aiohttp.test_utils import TestServer
+
+        requests = []
+
+        async def respond(request):
+            body = await request.json()
+            requests.append(body)
+            if isinstance(body['messages'][0]['content'], list):
+                return web.json_response({'error': {'message':
+                    'The current model only supports text modality and does not support image input.'}},
+                    status=400)
+            return web.json_response({'choices': [{'message': {'role': 'assistant', 'content': 'ok'}}]})
+
+        app = web.Application()
+        app.router.add_post('/chat/completions', respond)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'creation-sketch.png'
+            path.write_bytes(b'\x89PNG\r\n\x1a\nexample')
+            prompt = f'制作动画 .kkbot-sketch-2.json\n\n附件文件路径：\n- {path}'
+            messages = [{'role': 'user', 'content': prompt}]
+            async with TestServer(app) as server:
+                for streaming in (True, False):
+                    requests.clear()
+                    model = OpenAICompatibleModel('key', 'model', str(server.make_url('/')), vision=True)
+                    model.upload_root = tmp
+                    for _ in range(2):
+                        if streaming:
+                            result = await model.stream(messages, [], lambda *_: None)
+                        else:
+                            result = await model.complete(messages, [])
+                        self.assertEqual(result['content'], 'ok')
+                    self.assertEqual(len(requests), 3)
+                    self.assertIsInstance(requests[0]['messages'][0]['content'], list)
+                    for body in requests[1:]:
+                        text = body['messages'][0]['content']
+                        self.assertIn(prompt, text)
+                        self.assertIn('无法直接看到图片', text)
+                    self.assertEqual(messages[0]['content'], prompt)
+
+    def test_unrelated_errors_do_not_disable_images(self):
+        from kkbot.plugins.model.providers import check_request_options
+        image = {'messages': [{'role': 'user', 'content': [{'type': 'image_url'}]}]}
+        check_request_options(400, image, 'image input has invalid size')
+        check_request_options(400, {}, 'does not support image input')
+        check_request_options(401, image, 'does not support image input')
+
     def test_vision_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = SettingsStore(Path(tmp) / 'settings.yaml')

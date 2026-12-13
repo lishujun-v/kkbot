@@ -355,7 +355,7 @@ class LoggingPluginBoundaryTests(unittest.TestCase):
             users += 1
             package = '.'.join(path.relative_to(self.ROOT).parts[:-1])
             self.assertIn(self.LOGGING_PLUGIN, self._imports(path, package), str(path))
-        self.assertEqual(users, 23, 'every plugin module that logs should use the logging plugin')
+        self.assertEqual(users, 24, 'every plugin module that logs should use the logging plugin')
 
     def test_no_plugin_falls_back_to_the_standard_library(self):
         for path in sorted(self.PLUGINS_DIR.rglob('*.py')):

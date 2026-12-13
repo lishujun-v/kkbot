@@ -39,11 +39,12 @@ class AppAuthoringPlugin(BuiltinPlugin):
 
         config, _ = ctx.get(ENVIRONMENT)
         if config.apps_directory is not None:
-            if config.task_mode in ('general', 'code'):
-                ctx.on('context.guidance', lambda _state: (
-                    'For a request to create or update a KKApps app, read the create_app skill first; '
-                    'publish the validated package to KKApps and test the installed app with browser_use (mode=kkapps).'
-                ))
+            guidance = ('For a request to create or update a KKApps app, read the create_app skill first; '
+                        'publish the validated package to KKApps and test the installed app with browser_use (mode=kkapps).')
+            if config.controls:
+                ctx.on('task_mode.guidance', lambda mode: guidance if mode in ('general', 'code') else '')
+            elif config.task_mode in ('general', 'code'):
+                ctx.on('context.guidance', lambda _state: guidance)
             ctx.effect(ctx.get('tool.registry').register(
                 'publish_app', 'Validate and install a workspace app package into the live KKApps catalog. '
                 'Use after building and validating the package. replace=true updates the same app only '

@@ -12,6 +12,7 @@ from ..messaging.message_processor import MessageProcessorPlugin
 from ..messaging.outbox import OutboxPlugin
 from ..model.auxiliary import AuxiliaryModelsPlugin
 from ..scheduler import SchedulerPlugin
+from ..sessions.archive import SessionArchivePlugin
 from ..sessions.commands import SessionCommandsPlugin
 from ..workbench import WorkbenchPlugin
 from ..workbench.task_board import TaskBoardPlugin
@@ -33,5 +34,6 @@ SERVER_PLUGINS = {
     ApprovalPlugin: (),
     QuestionBrokerPlugin: (),
     MessageProcessorPlugin: ('execute', 'sessions'),
+    SessionArchivePlugin: ('sessions',),
     EvolutionPlugin: ('workspace', 'sessions', 'execute', 'load_model', 'resolve_workspace', 'foreground'),
 }

@@ -163,6 +163,11 @@ assert.equal(status.className,'conversation-status','the spinner stops when the 
 assert.equal(tick,null,'the duration interval stops when the task ends');
 const finalBox=reply().children.find(node=>node.className==='run-process');
 assert.equal(finalBox.children[0].children.at(-1).textContent,'耗时 2.0 秒');
+assert.equal(finalBox.children[1].children.length,0,'collapsed tools are not constructed during replay');
+finalBox.open=true;
+finalBox.ontoggle();
+assert.equal(finalBox.children[1].children.length,1,'expanding renders the tool on demand');
+const previousReply=assistantMessage();
 globalThis.setTimeout=originalSetTimeout;globalThis.clearTimeout=originalClearTimeout;
 globalThis.setInterval=originalSetInterval;globalThis.clearInterval=originalClearInterval;
 globalThis.performance=originalPerformance;
@@ -178,6 +183,9 @@ const rememberRun=title=>{
   emit({type:'started'},frame.run_id);
   return frame;
 };
+submit('next turn');
+assert.equal(messages()[1],previousReply,'streaming a new turn preserves the previous message');
+emit({type:'cancelled'});
 get('new-chat').onclick();
 submit('task A');
 const a=rememberRun('Session A');
@@ -203,6 +211,10 @@ get('execution-mode').value='ask';
 get('execution-mode').dispatchEvent({type:'change'});
 assert.equal(socket.sent.run_id,b.run_id);
 assert.equal(socket.sent.settings.execution_mode,'ask');
+get('task-mode').value='research';
+get('task-mode').dispatchEvent({type:'change'});
+assert.equal(socket.sent.settings.task_mode,'research');
+assert.equal(socket.sent.run_id,b.run_id);
 emit({type:'workspace_files',diffs:true,files:[{path:'background.py'}]},a.run_id);
 assert.equal(revealedDiffs.length,1,'background tasks do not open the sidebar in a different chat');
 emit({type:'response',content:'finished A'},a.run_id);
@@ -281,6 +293,12 @@ assert.match(commandStatus.children[1].textContent,/正在压缩第 2\/3 批/);
 receivedCommand[3]({phase:'retrying',completed:1,total:3});
 assert.equal(commandStatus.children[2].value,1);
 assert.match(commandStatus.children[1].textContent,/第 2\/3 批摘要达到输出上限，正在重试/);
-finishCompact({message:'已压缩会话上下文',before_tokens:2000,after_tokens:100});
+const commandMeter=inserted.findLast(node=>node.className==='composer-meta').children[1];
+finishCompact({message:'已压缩会话上下文',before_tokens:2000,after_tokens:100,
+  context_estimate:{tokens:100,through_run:7}});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(commandStatus.children[2].hidden,true);
+// 压缩只写检查点，不会新增 model_usage 事件；上下文占用条必须立刻换成估算值。
+assert.equal(commandMeter.hidden,false);
+assert.match(commandMeter.children[0].textContent,/^ctx 100 \/ /);
+assert.match(commandMeter.title,/压缩后的上下文估算.*下一次对话后/);
