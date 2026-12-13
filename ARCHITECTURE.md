@@ -23,6 +23,8 @@ WebUI 在上传附件或创建任务前分发会话命令，普通聊天接口�
 
 ## 插件目录与装配
 
+Web Server Runtime 的 `model/auxiliary` 插件通过 `web.auxiliary-models` 提供其他模型配置和 HTTP JSON 样例测试。数据存储和 API 与聊天模型配置独立，测试结果按该服务保存的输出 JSON Schema 校验。
+
 | 目录（相对于 `kkbot/plugins/`） | 职责 |
 | --- | --- |
 | `agent/` | 任务入口、运行环境、编排、ReAct、Plan 和子 Agent |
@@ -31,10 +33,12 @@ WebUI 在上传附件或创建任务前分发会话命令，普通聊天接口�
 | `kkapps/` | 应用清单与资源服务；`authoring` 负责发布工具和开发指南 |
 | `messaging/` | Inbox、消息处理和 Outbox |
 | `sessions/` | 会话持久化、历史恢复和会话命令 |
-| `observability/` | 任务轨迹和插件依赖观测 |
+| `observability/` | 任务轨迹、插件依赖观测和 loguru 日志输出 |
 | `model/`、`settings/`、`server/` 等 | 共享模型服务、配置、Web 接口及独立产品功能 |
 
 `agent/orchestrator` 编排任务级的上下文、Loop 和收尾；`agent/round_orchestrator` 提供循环内的模型决策；`agent/tools/executor` 分发工具调用。`agent/flow` 提供上下文组装、循环门控、模型结果判断和收尾服务。`agent/context` 提供 `context.prepare`，处理模型输入预算和 Auto Compact。
+
+`agent/context/memory/` 是任务级插件，提供 `node.memory` 加载用户画像、客观知识和兼容记忆，并通过 `tool.registry` 注册 `memory` 工具。分类文件保存在 Agent 数据目录下的 `memories/`。每次任务固定一份快照，工具操作读取实时文件，使用目录锁和原子替换序列化并发修改。子任务继承记忆读取能力，维护工具由主任务使用。
 
 应用插件由 `~/.kkbot/plugins.yaml` 装配。Web Server 和每次任务各有独立 Runtime，分别由 `server/composition.py` 和 `agent/composition.py` 声明内置插件。WebUI 的静态依赖图也从这两份声明读取插件，应用插件状态来自 Cordis 快照。可通过 `run_agent(..., plugins=..., plugin_configs=...)` 替换任务能力集合。旧版包路径和配置入口通过兼容映射解析到迁移后的 Python 模块，现有配置无需迁移。插件规范见 [PLUGIN_SCHEMA.md](PLUGIN_SCHEMA.md)。
 
@@ -46,6 +50,8 @@ KKApps 通过 `publish_app` 暂存和校验工作区的构建产物，再发布�
 
 KKApps 插件通过 Cordis 暴露 `web.kkapps.storage`。隔离源中的文档启动时注入本应用的存储快照和写入凭证，保留 `localStorage` 的同步读写接口，后台通过专用路由异步保存。凭证绑定应用 ID，普通资源请求只能读取静态内容。数据库位于 `~/.kkbot/app-data/storage.sqlite3`，每个应用 ID 独立计入 5 MiB 配额，应用广场与侧栏预览共享该应用的数据。
 
+旧版 KKApps 应用清单中的 `agent` 字段会被忽略，旧包仍可作为独立应用打开。主界面的创作中心由独立 `creation` Cordis 插件管理。插件使用 SQLite 持久化项目、分节笔记和画板笔迹，以项目修订号防止覆盖其他标签页的编辑。WebUI 确认保存后，调用主聊天 WebSocket 并附上项目 ID、修订号和可选 PNG 附件。服务端从项目数据库重读背景，绑定独立会话与产物目录，沿用正式的模型、会话、审批和工具装配。草图复用主聊天的多模态附件，项目资料只注入本轮，按普通运行规则记录轨迹。
+
 ## Workbench
 
 Server Runtime 装载 `workbench` 插件，提供 `web.workbench` 服务。文件系统复用服务端的工作目录选择规则，在对应目录下按需枚举和预览文件。交互式终端使用单独的同源 WebSocket，每条连接拥有一个 PTY，连接结束时释放 PTY 和 shell。终端由用户从 WebUI 启动，生命周期独立于 Agent 的消息总线及工具执行。
@@ -53,6 +59,8 @@ Server Runtime 装载 `workbench` 插件，提供 `web.workbench` 服务。文�
 Workbench 和任务文件侧栏共用选区交互。WebSocket `run` 消息可携带 `file_references`，每个引用包含来源路径、原文、附近片段和可选源码行号。服务端验证数量和长度，消息处理插件在进入 Agent 前将引用作为资料附到用户消息。会话插件将原始问题与引用快照分别保存，供历史展示、重试和后续对话使用。来源路径是引用元数据，提交引用本身不触发文件读取。
 
 WebUI 由 `workbench` 插件管理文件树、终端和面板状态。文件预览按类型分派。HTML 以纯文本或 JSON 返回，页面预览在禁用脚本的 iframe 中渲染。可选的 `assets=1` 在同一 JSON 响应中返回源码及嵌入工作目录内少量相对路径样式表和图片的预览版本，复用常规文件的访问限制。Workbench 与任务文件侧栏分别保存视图和宽度，共用分隔线行为，右侧同一时间显示一个面板。
+
+资料空间由 Server Runtime 的 `materials` 插件提供只读 Web 接口。界面复用 Memory 插件的 SQLite 查询读取客观知识、来源和有向关系，图谱概览最多返回 60 个近期节点和 240 条边。列表和节点详情独立分页，搜索结果可聚焦到概览范围之外的节点。接口沿用本机同源限制。文件标签继续复用 Workbench 的目录和预览接口。
 
 WebUI 的 `floating-panel` 插件提供工作区内的非模态浮窗服务，负责拖动、调整大小、边界限制和生命周期；`plan-view` 插件消费该服务及会话中的计划事件，独立渲染执行计划。计划任务执行时自动打开，关闭后可通过对话顶部的“执行计划”重新打开；重新进入会话时可查看最近一次计划，窗口本身不占用消息布局空间。
 
@@ -106,3 +114,9 @@ flowchart LR
 参与者只读同批开始时其他角色的最新结论，可结合自己的旧结论修订。发言状态按请求更新，结论按批次提交。同行回应只用于界面展示，每次随最新结论一起替换。法官只读每个角色的最新结论与固定背景。逐轮只记录分歧等级（共识、较低、中等、较高），历史讨论缺少评级时显示「暂无评级」。失败前已提交的批次可复用，未提交的批次在继续时重新调用模型。
 
 Claude marketplace 的 Skill 插件由 plugin-manager 安装。运行 `kkbot plugin add owner/repo`（也接受本地 marketplace 目录），多插件仓库可加 `--plugin 名称`。每个插件的 skills 目录和随附脚本保存在 `~/.kkbot/plugins/名称@市场/skills/`；设置 → 插件管理可启停，下一次任务加载上下文时生效。read_skill 返回技能目录供解析相对脚本路径，脚本仍通过原有工具权限执行。当前适配标准 skills 目录，不加载 Claude hooks、MCP 或自定义命令。
+
+### Agent 对外接口
+
+`agent_access/sdk` 发布 Cordis 服务 `agent.sdk`，按本轮请求选择工具、审批和提问能力。`agent_access/server` 依赖该服务，发布独立的 HTTP / WebSocket 应用工厂 `agent.server`，由 `kkbot agent-serve` 启动。装配、权限和协议见 [Agent 对外接入设计](docs/agent-access.md)。
+
+任务级 Cordis 插件 `agent/tools/browser` 注册 `browser_use`，并管理本地 Playwright 会话。参数 `mode` 选择 `local` 或 `kkapps`，省略时兼容旧的应用预览调用。首次调用本地模式时启动本机 Playwright MCP 扩展模式子进程，通过 stdio 复用任务内的浏览器会话。连接随任务释放，网页文本作为不可信工具结果返回。历史工具白名单中的 `browser_use` 授予预览权限，`local_browser` 授予本地操作权限。

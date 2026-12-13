@@ -30,8 +30,8 @@ class AppAuthoringPlugin(BuiltinPlugin):
 
         ctx.effect(ctx.get('tool.registry').register(
             'read_app_guide',
-            'Read one create_app reference after loading the skill. Choose manifest for package format '
-            'or verification for browser testing and installation.',
+            'Read one create_app reference after loading the skill. Choose manifest for package format, '
+            'and verification for browser testing and installation.',
             {'type': 'object', 'properties': {'topic': {'type': 'string', 'enum': list(_GUIDES)}},
              'required': ['topic'], 'additionalProperties': False},
             read_app_guide, parallel_safe=True,
@@ -42,12 +42,12 @@ class AppAuthoringPlugin(BuiltinPlugin):
             if config.task_mode in ('general', 'code'):
                 ctx.on('context.guidance', lambda _state: (
                     'For a request to create or update a KKApps app, read the create_app skill first; '
-                    'publish the validated package to KKApps and test the installed app with browser_use.'
+                    'publish the validated package to KKApps and test the installed app with browser_use (mode=kkapps).'
                 ))
             ctx.effect(ctx.get('tool.registry').register(
                 'publish_app', 'Validate and install a workspace app package into the live KKApps catalog. '
                 'Use after building and validating the package. replace=true updates the same app only '
-                'when the user asked to update it, and retains a backup. Then verify using browser_use.',
+                'when the user asked to update it, and retains a backup. Then verify using browser_use (mode=kkapps).',
                 {'type': 'object', 'properties': {
                     'path': {'type': 'string', 'minLength': 1},
                     'replace': {'type': 'boolean'},

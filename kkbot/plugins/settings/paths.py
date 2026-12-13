@@ -16,6 +16,8 @@ class AppPaths:
 
     @classmethod
     def default(cls) -> AppPaths:
+        if preview := os.environ.get('KKBOT_EVOLUTION_PREVIEW_ROOT'):
+            return cls(Path(preview))
         return cls(Path.home() / '.kkbot')
 
     @property

@@ -1,14 +1,29 @@
 """Implementation of the model capabilities."""
 import json
-import logging
 import time
+from importlib.resources import files
 
+from ..observability.logging import get_logger
 from ...contracts import Result
 from ..agent.environment import selected_model
 from .diagnostics import observe_exchanges
 from .retry import request_with_retry
+from .streaming import stream_with_first_output_timeout
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
+
+
+def has_answer(message):
+    content = message.get('content')
+    return message.get('tool_calls') or (isinstance(content, str) and content.strip())
+
+
+def require_answer(messages):
+    instruction = files(__package__).joinpath('empty_reply.md').read_text(encoding='utf-8').strip()
+    if messages and messages[0].get('role') == 'system' and isinstance(messages[0].get('content'), str):
+        system = {**messages[0], 'content': messages[0]['content'] + '\n\n' + instruction}
+        return [system, *messages[1:]]
+    return [{'role': 'system', 'content': instruction}, *messages]
 
 
 def usage_event(raw, model, iteration):
@@ -42,7 +57,7 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
     async def llm(s: dict) -> Result:
         model = selected_model(config, initial_model)
         started = time.monotonic()
-        log.info('Model request started provider=%s model=%s messages=%d tools=%d', type(model).__name__, getattr(model, 'model', '-'), len(s['messages']), len(s['tools']))
+        log.info('Model request started provider={} model={} messages={} tools={}', type(model).__name__, getattr(model, 'model', '-'), len(s['messages']), len(s['tools']))
         try:
             step_id = s.get('plan_step_id')
             plan_step = bool(step_id)
@@ -61,20 +76,24 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
                     event['repeated_thinking_and_calls'] = all(
                         event[key] and event[key] == previous[key] for key in ('thinking_sha256', 'tool_calls_sha256'))
                 previous_exchange = (scope, event)
-                log.info('%s', json.dumps(event, ensure_ascii=False))
+                log.info('{}', json.dumps(event, ensure_ascii=False))
                 if config.emit:
                     config.emit(event)
 
-            async def request(messages):
+            async def request(messages, *, recovering=False):
                 nonlocal attempt
+                if checkpoint := getattr(config, 'execution_checkpoint', None):
+                    await checkpoint()
                 attempt += 1
                 def delta(kind, text):
                     if not plan_step or kind != 'content':
                         config.emit({'type': 'model_delta', 'kind': kind, 'content': text, 'iteration': s['iteration']})
-                streaming = config.emit and callable(getattr(model, 'stream', None))
+                streaming = (config.emit and callable(getattr(model, 'stream', None))
+                             and not (recovering and callable(getattr(model, 'complete', None))))
                 with observe_exchanges(record_exchange):
                     if streaming:
-                        message = await model.stream(messages, s['tools'], delta)
+                        message = await stream_with_first_output_timeout(
+                            lambda emit: model.stream(messages, s['tools'], emit), delta)
                     else:
                         message = await model.complete(messages, s['tools'])
                 if streaming and plan_step and isinstance(message, dict) and message.get('tool_calls') and message.get('content'):
@@ -103,21 +122,22 @@ def create_nodes(config, initial_model, prepare=lambda messages, tools: messages
             message = await request_with_retry(lambda: request(messages), config.emit)
             if not isinstance(message, dict) or message.get('role') != 'assistant':
                 raise ValueError('Model must return an assistant message')
-            if not message.get('tool_calls') and not (isinstance(message.get('content'), str) and message['content'].strip()):
-                log.warning('Model returned no answer or tool calls; retrying once')
+            if not has_answer(message) and attempt == 1:
+                log.warning('Model returned no answer or tool calls; retrying with an explicit response instruction')
                 if config.emit:
-                    config.emit({'type': 'model_retry', 'message': '模型未返回正文或工具调用，正在重试', 'delay_seconds': 0})
-                message = await request(messages)
+                    config.emit({'type': 'model_retry', 'message': '模型未返回正文或工具调用，正在调整请求后重试', 'delay_seconds': 0})
+                message = await request(require_answer(messages), recovering=True)
                 if not isinstance(message, dict) or message.get('role') != 'assistant':
                     raise ValueError('模型返回了无法识别的消息格式')
-                if not message.get('tool_calls') and not (isinstance(message.get('content'), str) and message['content'].strip()):
-                    raise ValueError('模型只返回了思考内容或空回复，重试后仍未产生答案。请检查模型配置，或限制思考预算后再试。')
-            log.info('Model request completed duration_ms=%d tool_calls=%d', (time.monotonic() - started) * 1000, len(message.get('tool_calls') or []))
+            if not has_answer(message):
+                raise ValueError(f'第 {s["iteration"]} 轮模型未返回正文或工具调用，重试后仍未产生答案。'
+                                 '可检查模型服务状态，或换一个主模型后重试。')
+            log.info('Model request completed duration_ms={} tool_calls={}', (time.monotonic() - started) * 1000, len(message.get('tool_calls') or []))
             if config.emit and message.get('content'):
                 config.emit({'type': 'trace_assistant', 'content': message['content'], 'iteration': s['iteration']})
             return Result(set={'last_model_result': message}, append={'messages': [message]})
         except Exception as exc:
-            log.warning('Model request failed duration_ms=%d error_type=%s', (time.monotonic() - started) * 1000, type(exc).__name__)
+            log.warning('Model request failed duration_ms={} error_type={}', (time.monotonic() - started) * 1000, type(exc).__name__)
             error = (str(exc) or '模型请求超时') if isinstance(exc, TimeoutError) else str(exc) or f'模型请求失败：{type(exc).__name__}'
             return Result(set={'last_model_result': {'error': error}})
 

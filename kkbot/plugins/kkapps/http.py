@@ -1,7 +1,6 @@
 """Publish the app catalog and sandboxed package resources."""
 import asyncio
 import json
-import logging
 import mimetypes
 import re
 import sqlite3
@@ -9,6 +8,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from ..observability.logging import get_logger
 from .catalog import ManifestError
 from .storage import LIMIT, encode
 
@@ -22,7 +22,7 @@ HTML_SPACE = rb'(?:\s|<!--(?:(?!-->).)*-->)*'
 HTML_PROLOGUE = re.compile(rb'(?:\xef\xbb\xbf)?' + HTML_SPACE + rb'<!doctype[^>]*>', re.I | re.S)
 HTML_HEAD = re.compile(HTML_SPACE + rb'(?:<html\b[^>]*>' + HTML_SPACE + rb')?<head\b[^>]*>', re.I | re.S)
 CACHE_HEADERS = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 def storage_path(app_id):
@@ -82,7 +82,7 @@ def register_routes(app, resolve_catalog, resolve_storage):
         except (ManifestError, FileNotFoundError):
             raise web.HTTPNotFound() from None
         except (OSError, sqlite3.Error, ValueError):
-            log.exception('Failed to persist KKApps storage for %s', app_id)
+            log.exception('Failed to persist KKApps storage for {}', app_id)
             raise web.HTTPServiceUnavailable() from None
         return web.Response(status=204 if saved else 413,
                             headers={**CACHE_HEADERS, 'Access-Control-Allow-Origin': 'null'})
@@ -120,7 +120,7 @@ def register_routes(app, resolve_catalog, resolve_storage):
                 try:
                     state = await asyncio.to_thread(storage.read, app_id)
                 except (OSError, sqlite3.Error, ValueError):
-                    log.exception('Failed to open KKApps storage for %s', app_id)
+                    log.exception('Failed to open KKApps storage for {}', app_id)
                 else:
                     config = encode([storage_path(app_id), storage.token(app_id), LIMIT, state])
                     config = config.replace(b'<', b'\\u003c')

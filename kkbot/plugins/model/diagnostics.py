@@ -1,13 +1,14 @@
 """Correlate provider-bound inputs and outputs without logging their contents."""
 import hashlib
 import json
-import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from ..observability.logging import get_logger
+
 
 _observer = ContextVar('model_exchange_observer', default=None)
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 @contextmanager
@@ -65,7 +66,7 @@ def record_exchange(body, message, *, response_id=None):
         try:
             fields = _exchange_fields(body, message, response_id)
         except (TypeError, ValueError, RecursionError) as exc:
-            log.warning('Unable to fingerprint model exchange (%s)', type(exc).__name__)
+            log.warning('Unable to fingerprint model exchange ({})', type(exc).__name__)
         else:
             observer(fields)
     return message

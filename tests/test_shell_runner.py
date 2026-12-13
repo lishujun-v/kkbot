@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -16,13 +17,19 @@ from kkbot.plugins.tools.bash.main import register_bash
 class ShellRunnerTests(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(sys.platform == 'darwin', 'requires macOS Git launcher')
     async def test_missing_git_reports_error_without_invoking_launcher(self):
+        # 场景是「本机没有已安装的 Git，PATH 上只剩 Apple 的 /usr/bin/git 桩」。
+        # 桩被直接执行会弹出安装 Developer Tools 的图形对话框并挂住，所以必须走兜底提示。
+        # PATH 要自己固定：宿主环境里已有的 git（包括外层 kkbot 注入的 kkbot-git-* 包装目录）
+        # 会让 bash 工具判定「已有可用 git」而跳过包装注入，兜底分支根本不会执行。
         with tempfile.TemporaryDirectory() as tmp:
             registry = ToolRegistry()
             register_bash(registry, Config(workdir=Path(tmp)))
-            with patch('kkbot.plugins.agent.tools.bash.git._installed_git', return_value=None):
+            with patch('kkbot.plugins.agent.tools.bash.git._installed_git', return_value=None), \
+                    patch.dict(os.environ, {'PATH': '/usr/bin:/bin'}):
                 result = await registry.invoke('bash', json.dumps({'command': 'git --version'}))
             self.assertEqual(result['exit_code'], 127, result)
             self.assertIn('找不到已安装的 Git', result['stderr'])
+            self.assertEqual(result['stdout'], '', result)
 
     async def test_default_tool_and_finalization(self):
         class Model:

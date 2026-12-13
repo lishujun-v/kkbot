@@ -1,14 +1,14 @@
 """Manual compaction of model context, independent of the visible transcript."""
 import json
-import logging
 from bisect import bisect_right
 from importlib.resources import files
 from time import monotonic
 
+from ...observability.logging import get_logger
 from ...agent.context import SUMMARY_ACK, SUMMARY_PREFIX, estimate_tokens
 from ...model import ModelOutputLimitError
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 SUMMARY_OUTPUT_LIMIT = 3072
 SUMMARY_RETRY_LIMIT = 6144
 SUMMARY_THINKING_LIMIT = 500
@@ -83,7 +83,7 @@ async def summarize_earlier(history, model_factory, *, window, max_output, think
         if input_tokens > input_budget:
             raise InvalidSummaryError('上一批摘要过长，无法安全压缩剩余历史')
         started = monotonic()
-        log.info('Compact batch started batch=%d/%d input_estimate=%d output_limit=%d',
+        log.info('Compact batch started batch={}/{} input_estimate={} output_limit={}',
                  completed, total, input_tokens, output_budget)
         try:
             response = await model.complete(messages, [])
@@ -105,7 +105,7 @@ async def summarize_earlier(history, model_factory, *, window, max_output, think
         if not isinstance(content, str) or not content.strip() or response.get('tool_calls'):
             raise InvalidSummaryError('模型未返回有效的会话摘要')
         summary = content.strip()
-        log.info('Compact batch finished batch=%d/%d elapsed=%.2fs summary_estimate=%d',
+        log.info('Compact batch finished batch={}/{} elapsed={:.2f}s summary_estimate={}',
                  completed, total, monotonic() - started, estimate_tokens(summary))
         if progress:
             await progress(phase='summarizing', completed=completed, total=total)
@@ -119,7 +119,7 @@ async def summarize_earlier(history, model_factory, *, window, max_output, think
 
 def _log_truncation(batch, total, cap, error):
     log.warning(
-        'Compact batch truncated batch=%d/%d output_limit=%d visible_chars=%d '
-        'reasoning_reported=%s output_tokens=%s reasoning_tokens=%s',
+        'Compact batch truncated batch={}/{} output_limit={} visible_chars={} '
+        'reasoning_reported={} output_tokens={} reasoning_tokens={}',
         batch, total, cap, error.visible_chars, error.reasoning_reported,
         error.output_tokens, error.reasoning_tokens)

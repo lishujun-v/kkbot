@@ -1,14 +1,14 @@
 """Per-run tool definitions, validation, execution and event projection."""
 import asyncio
 import json
-import logging
 
 from jsonschema import Draft202012Validator
 
+from ...observability.logging import get_logger
 from ....contracts import Result
 from ..environment import execution_mode
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 MAX_PARALLEL_TOOLS = 4
 
 
@@ -17,8 +17,11 @@ class ToolRegistry:
         self._tools = {}
         self._config = config
 
-    def register(self, name, description, parameters, handler, *, parallel_safe=False):
+    def register(self, name, description, parameters, handler, *, parallel_safe=False, capability_names=None):
         """Opt in only when a handler can overlap other parallel-safe calls."""
+        allowed = getattr(self._config, 'allowed_tools', None)
+        if allowed is not None and not set(capability_names or (name,)).intersection(allowed):
+            return lambda: None
         if name in self._tools:
             raise ValueError(f'Duplicate tool: {name}')
         Draft202012Validator.check_schema(parameters)
@@ -33,7 +36,7 @@ class ToolRegistry:
 
     def can_run_in_parallel(self, name):
         tool = self._tools.get(name)
-        return bool(tool and tool[3])
+        return bool(tool and tool[3] and not getattr(self._config, 'execution_checkpoint', None))
 
     async def _authorize(self, name, args):
         config = self._config
@@ -63,6 +66,8 @@ class ToolRegistry:
                 return {'error': f'Invalid tool arguments: {error.message}'}
             if message := await self._authorize(name, args):
                 return {'error': message, 'permission_denied': True}
+            if checkpoint := getattr(self._config, 'execution_checkpoint', None):
+                await checkpoint()
             if timeout is None:
                 result = await handler(**args)
             else:
@@ -72,13 +77,13 @@ class ToolRegistry:
             json.dumps(result, allow_nan=False)
             return result
         except asyncio.TimeoutError:
-            log.warning('Tool timed out: %s', name)
+            log.warning('Tool timed out: {}', name)
             suffix = f' after {timeout:g} seconds' if timeout is not None else ''
             return {'error': f'Tool {name} timed out{suffix}', 'timed_out': True}
         except (ValueError, OSError) as exc:
             return {'error': str(exc)}
         except Exception:
-            log.exception('Tool failed: %s', name)
+            log.exception('Tool failed: {}', name)
             return {'error': f'Tool {name} failed; see server log'}
 
 

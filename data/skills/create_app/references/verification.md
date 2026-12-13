@@ -13,10 +13,11 @@
 
 ## 实测 KKApps iframe
 
-调用 `browser_use`。同一个 App 的多个场景在发起任务的 WebUI 右侧侧栏复用一个标签页。每个场景都会重新加载应用，再按顺序在沙箱 iframe 中运行。预览中的虚拟光标在首次点击后会留在最后的位置，后续场景继续从那里移动。授权模式下先等待用户批准。使用能唯一定位的 CSS 选择器，例如 `#start` 或 `[data-testid="result"]`。
+调用 `browser_use`（`mode=kkapps`）。同一个 App 的多个场景在发起任务的 WebUI 右侧侧栏复用一个标签页。每个场景都会重新加载应用，再按顺序在沙箱 iframe 中运行。预览中的虚拟光标在首次点击后会留在最后的位置，后续场景继续从那里移动。授权模式下先等待用户批准。使用能唯一定位的 CSS 选择器，例如 `#start` 或 `[data-testid="result"]`。
 
 ```json
 {
+  "mode": "kkapps",
   "app_id": "local.my-app",
   "steps": [
     {"action": "fill", "selector": "#amount", "value": "24"},

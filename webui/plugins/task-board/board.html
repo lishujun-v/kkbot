@@ -91,6 +91,7 @@
     .status-actions{display:flex;align-items:center;justify-content:space-between;gap:7px}
     .delete-row{flex:0 0 auto;padding:4px 7px;border:1px solid #f2d7dc;border-radius:7px;background:#fff7f8;color:var(--red);font-size:10px;font-weight:700;cursor:pointer;opacity:.78}
     .delete-row:hover{background:var(--red-soft);opacity:1}
+    .send-to-evolution{padding:4px 7px;border:1px solid var(--line);border-radius:7px;background:transparent;color:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
     tr.done td:not(:last-child){color:#568071}
     tr.done .card-title,tr.done .owner-text,tr.done .progress-note{text-decoration:line-through;color:#68877c}
     .need{color:#5e6275;font-size:12px;line-height:1.45}
@@ -457,7 +458,7 @@
       const needCell=index===0?`<td class="cell-editable need-group-cell" data-col="need" data-field="need" rowspan="${group.tasks.length}" title="点击编辑需求组"><div class="need-cell">${task.status!=="done"?`<button class="need-drag" type="button" data-drag-need="${escapeHtml(task.id)}" aria-label="拖动调整该需求及其全部任务的位置" title="按住并上下拖动整组需求">⠿</button>`:""}<span class="need">${escapeHtml(task.need||"未填写需求")}</span>${task.status!=="done"?`<button class="need-add" type="button" data-add-need="${escapeHtml(task.id)}" aria-label="为该需求新增任务" title="为该需求新增任务">+</button>`:""}</div></td>`:"";
       return `<tr class="${task.status==="done"?"done":""}${positionClass}" data-id="${escapeHtml(task.id)}">
         ${needCell}
-        <td class="cell-editable" data-col="title" data-field="title" title="点击编辑"><div class="task-cell"><button class="check" type="button" role="checkbox" aria-checked="${task.status==="done"}" data-check="${escapeHtml(task.id)}" aria-label="${task.status==="done"?"标记为未完成":"标记为已完成"}"></button><div class="card-title">${escapeHtml(task.title||"未命名任务")}</div></div></td>
+        <td class="cell-editable" data-col="title" data-field="title" title="点击编辑"><div class="task-cell"><button class="check" type="button" role="checkbox" aria-checked="${task.status==="done"}" data-check="${escapeHtml(task.id)}" aria-label="${task.status==="done"?"标记为未完成":"标记为已完成"}"></button><div class="card-title">${escapeHtml(task.title||"未命名任务")}</div>${task.status==="done"?"":`<button class="send-to-evolution" type="button" data-evolution="${escapeHtml(task.id)}">交给 KKBot</button>`}</div></td>
         <td class="cell-editable" data-col="priority" data-field="priority" title="点击编辑"><span class="tag ${escapeHtml(task.priority)}">${priorityLabel(task.priority)}</span></td>
         <td class="cell-editable" data-col="owner" data-field="owner" title="点击编辑"><span class="owner-text">${escapeHtml(task.owner||"未分配")}</span></td>
         <td class="cell-editable" data-col="progress" data-field="progress" title="点击编辑"><div class="progress-note">${escapeHtml(task.progress||"还没有填写进展")}</div></td>
@@ -694,6 +695,18 @@
       if(event.target.closest("[data-add-empty]")){event.stopPropagation();addTask();return}
       const deleteButton=event.target.closest("[data-delete]");
       if(deleteButton){event.stopPropagation();deleteTask(deleteButton.dataset.delete);return}
+      const evolutionButton=event.target.closest("[data-evolution]");
+      if(evolutionButton){
+        const task=tasksForDay().find(item=>item.id===evolutionButton.dataset.evolution);
+        if(task){
+          sessionStorage.setItem("kkbot:evolution:draft",JSON.stringify({
+            title:task.title,
+            prompt:[task.need,task.title,task.progress].filter(Boolean).join("\n")
+          }));
+          window.parent.location.hash="#evolution/new";
+        }
+        return;
+      }
       const cell=event.target.closest(".cell-editable");
       if(cell)startCellEdit(cell);
     });

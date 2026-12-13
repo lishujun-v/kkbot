@@ -1,29 +1,58 @@
 """Streaming adapters for OpenAI-compatible and Anthropic SSE responses."""
+import asyncio
 import json
-import logging
 import math
 import os
 import aiohttp
+from ..observability.logging import get_logger
 from .providers import OUTPUT_LIMIT_MESSAGE, TemporaryProviderError, UnsupportedReasoning, rejects_reasoning
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 class UnsupportedStreamOptions(RuntimeError):
     pass
 
 
-def stream_idle_timeout():
-    """Maximum silence between network reads, not a total generation limit."""
-    raw = os.environ.get('KKBOT_MODEL_IDLE_TIMEOUT_SECONDS', '120')
+def _timeout_setting(name, default):
+    raw = os.environ.get(name, str(default))
     try:
         value = float(raw)
         if not math.isfinite(value) or value <= 0:
             raise ValueError
     except ValueError:
-        log.warning('Invalid KKBOT_MODEL_IDLE_TIMEOUT_SECONDS; using 120 seconds')
-        return 120.0
+        log.warning('Invalid {}; using {:g} seconds', name, default)
+        return default
     return min(value, 3600.0)
+
+
+def stream_idle_timeout():
+    """Maximum silence between network reads, not a total generation limit."""
+    return _timeout_setting('KKBOT_MODEL_IDLE_TIMEOUT_SECONDS', 120)
+
+
+async def stream_with_first_output_timeout(stream, emit):
+    """Bound the wait for actual model output even when a gateway sends keepalives."""
+    timeout = _timeout_setting('KKBOT_MODEL_FIRST_OUTPUT_TIMEOUT_SECONDS', 25)
+    first_output = asyncio.get_running_loop().create_future()
+
+    def delta(kind, text):
+        if not first_output.done() and (kind == 'tool_call' or (isinstance(text, str) and text.strip())):
+            first_output.set_result(None)
+        emit(kind, text)
+
+    task = asyncio.create_task(stream(delta))
+    try:
+        done, _ = await asyncio.wait((task, first_output), timeout=timeout,
+                                     return_when=asyncio.FIRST_COMPLETED)
+        if not done:
+            raise TimeoutError(f'模型在 {timeout:g} 秒内未返回正文、思考内容或工具调用')
+        return await task
+    finally:
+        first_output.cancel()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def _events(url, body, headers):
@@ -63,7 +92,7 @@ async def _events(url, body, headers):
                     yield '[DONE]' if payload == '[DONE]' else json.loads(payload)
     except TimeoutError as exc:
         phase = '接收响应数据' if response_started else '连接或等待响应头'
-        log.warning('Model stream timed out phase=%s exception=%s', phase, type(exc).__name__)
+        log.warning('Model stream timed out phase={} exception={}', phase, type(exc).__name__)
         raise TimeoutError(f'模型连接或流式响应超时（阶段：{phase}，连接最多 60 秒，数据间隔最多 {idle_timeout:g} 秒）') from exc
     except aiohttp.ClientError as exc:
         raise RuntimeError(f'无法连接模型服务：{type(exc).__name__}') from exc
@@ -130,7 +159,7 @@ async def stream_openai(url, body, headers, emit):
                 item['function']['arguments'] += fn.get('arguments') or ''
     if not finished:
         raise RuntimeError('模型流式响应意外中断')
-    log.info('OpenAI stream finished reason=%s content_chars=%d thinking_chars=%d tool_calls=%d',
+    log.info('OpenAI stream finished reason={} content_chars={} thinking_chars={} tool_calls={}',
              finish_reason, sum(map(len, content)), sum(map(len, reasoning)), len(calls))
     if finish_reason == 'length':
         raise RuntimeError(OUTPUT_LIMIT_MESSAGE)
@@ -207,7 +236,7 @@ async def stream_anthropic(url, body, headers, emit):
                 partial[index] = partial.get(index, '') + delta['partial_json']
     if not finished:
         raise RuntimeError('模型流式响应意外中断')
-    log.info('Anthropic stream finished reason=%s blocks=%d', stop_reason, len(blocks))
+    log.info('Anthropic stream finished reason={} blocks={}', stop_reason, len(blocks))
     if stop_reason == 'max_tokens':
         raise RuntimeError(OUTPUT_LIMIT_MESSAGE)
     for index, value in partial.items():

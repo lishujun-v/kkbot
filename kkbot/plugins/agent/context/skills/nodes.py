@@ -1,6 +1,5 @@
 """Discover skill definitions without loading their instructions."""
 import json
-import logging
 import os
 import shutil
 from dataclasses import dataclass
@@ -8,10 +7,11 @@ from pathlib import Path
 
 import yaml
 
+from ....observability.logging import get_logger
 from ....plugin_manager.packages import enabled_skills
 from ...task_modes import TASK_MODES
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 PROJECT_SKILLS = Path(__file__).resolve().parents[5] / 'data' / 'skills'
 MODE_LABELS = dict(zip(TASK_MODES, ('常规', '调研', '代码')))
@@ -151,5 +151,5 @@ def skill_catalog(config, contributed):
                 catalog[name] = Skill(name, description.strip()[:500] if isinstance(description, str) else '',
                                       source, modes, path)
             except (OSError, ValueError):
-                log.warning('Cannot read skill definition for %s', folder_name, exc_info=True)
+                log.opt(exception=True).warning('Cannot read skill definition for {}', folder_name)
     return dict(sorted(catalog.items()))
