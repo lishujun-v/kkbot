@@ -281,6 +281,12 @@ assert.match(commandStatus.children[1].textContent,/正在压缩第 2\/3 批/);
 receivedCommand[3]({phase:'retrying',completed:1,total:3});
 assert.equal(commandStatus.children[2].value,1);
 assert.match(commandStatus.children[1].textContent,/第 2\/3 批摘要达到输出上限，正在重试/);
-finishCompact({message:'已压缩会话上下文',before_tokens:2000,after_tokens:100});
+const commandMeter=inserted.findLast(node=>node.className==='composer-meta').children[1];
+finishCompact({message:'已压缩会话上下文',before_tokens:2000,after_tokens:100,
+  context_estimate:{tokens:100,through_run:7}});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(commandStatus.children[2].hidden,true);
+// 压缩只写检查点，不会新增 model_usage 事件；上下文占用条必须立刻换成估算值。
+assert.equal(commandMeter.hidden,false);
+assert.match(commandMeter.children[0].textContent,/^ctx 100 \/ /);
+assert.match(commandMeter.title,/压缩后的上下文估算.*下一次对话后/);

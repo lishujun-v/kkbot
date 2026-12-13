@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ...agent.context import estimate_tokens
 from ...base import Plugin
 from .file_references import with_file_references
 from .plan_progress import is_plan_continuation, restore_plan
@@ -110,6 +111,7 @@ class SessionStore:
 
     def get(self, session_id):
         result = self.metadata(session_id)
+        result['context_estimate'] = self.context_estimate(session_id)
         result['runs'] = []
         for run in self.db.execute('SELECT id,prompt,model_id,workdir,status,started,ended,agent_mode,task_mode,file_references FROM runs WHERE session_id=? ORDER BY rowid', (session_id,)):
             item = dict(zip(('id','prompt','model_id','workdir','status','started','ended','agent_mode','task_mode'), run))
@@ -226,6 +228,22 @@ class SessionStore:
                 'INSERT INTO session_compactions VALUES (?,?,?) ON CONFLICT(session_id) '
                 'DO UPDATE SET through_run=excluded.through_run, history=excluded.history',
                 (session_id, through_run, json.dumps(history, ensure_ascii=False)))
+
+    def context_estimate(self, session_id):
+        """压缩检查点的 token 估算，仅当它比最近一次主 Agent 用量更新时返回。"""
+        checkpoint = self.db.execute(
+            'SELECT through_run,history FROM session_compactions WHERE session_id=?', (session_id,)).fetchone()
+        if not checkpoint:
+            return None
+        through, history = checkpoint
+        # 检查点之后一旦有真实的主 Agent 调用，服务端上报的用量就更可信，交还给前端使用。
+        newer = self.db.execute(
+            "SELECT 1 FROM events e JOIN runs r ON r.id=e.run_id "
+            "WHERE r.session_id=? AND r.rowid>? AND json_extract(e.data,'$.type')='model_usage' "
+            "AND json_extract(e.data,'$.scope') IS NULL LIMIT 1", (session_id, through)).fetchone()
+        if newer:
+            return None
+        return {'tokens': estimate_tokens(json.loads(history)), 'through_run': through}
 
     def _history_through(self, session_id, through_run, limit=None):
         if limit is not None and limit < 2:

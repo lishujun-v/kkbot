@@ -173,6 +173,18 @@ export function latestModelUsage(session) {
   }
   return null;
 }
+// /compact 只写压缩检查点，不会新增 model_usage 事件；后端在检查点更新后下发估算值，
+// 否则指示器会一直停在上一次真实调用的数字上。
+export function contextUsageView(session) {
+  const reported=latestModelUsage(session);
+  const estimate=session?.context_estimate;
+  if(estimate?.tokens != null){
+    const capacity=reported?.context_window ?? null;
+    return {...formatContextUsage({input_tokens:estimate.tokens,context_window:capacity}),
+      detail:`压缩后的上下文估算（token）：${exactTokens(estimate.tokens)}${capacity == null ? '' : ` / ${exactTokens(capacity)}`}，不含 system prompt 与工具 schema；下一次对话后按真实用量显示。`};
+  }
+  return reported ? formatContextUsage(reported) : null;
+}
 export const inject = ['dom', 'flow', 'models', 'preferences', 'sessions', 'projects', 'message.renderer', 'trajectory', 'task.artifacts', 'workbench', 'plan.view', 'kkapps.preview'];
 export function apply(ctx) {
   const $ = ctx.get('dom').byId, esc=ctx.get('dom').escapeHTML;
@@ -425,10 +437,10 @@ export function apply(ctx) {
     liveDurations=[];
     artifacts.update(current);
     planView.update(current);
-    const usage=latestModelUsage(current);
+    const usage=contextUsageView(current);
     contextUsage.hidden=!usage;
     if(usage){
-      const {text,detail,ratio}=formatContextUsage(usage);
+      const {text,detail,ratio}=usage;
       contextLabel.textContent=text;
       contextUsage.title=detail;
       contextUsage.style.setProperty('--context-used',`${ratio ?? 0}%`);
@@ -731,6 +743,7 @@ export function apply(ctx) {
         selectView('chat');
         await refresh();
       }
+      if(result.context_estimate && current)current.context_estimate=result.context_estimate;
       if(result.before_tokens != null){
         status.textContent=`${result.message}，估算 ${formatTokenCount(result.before_tokens)} → ${formatTokenCount(result.after_tokens)} tokens`;
       }else status.textContent=result.message || '已新建会话';

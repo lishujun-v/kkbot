@@ -224,3 +224,54 @@ class HistorySafetyTests(unittest.TestCase):
         self.assertIn('已保留原有上下文', result['error'])
         self.assertEqual(sessions.compaction_source(session_id)[1], before)
         self.assertGreater(estimate_tokens(before), 0)
+
+
+class ContextEstimateTests(unittest.TestCase):
+    """/compact 之后，上下文占用指示器要能立刻拿到压缩后的估算值。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        paths = initialize(AppPaths(self.root / '.kkbot'), legacy_data=self.root / 'missing')
+        self.sessions = SessionStore(paths.workspace)
+        self.addCleanup(self.sessions.close)
+        self.session_id = self.sessions.create_session(self.sessions.add_project(str(self.root))['id'])['id']
+        for run, prompt, answer in [('old', '旧问题', '旧回答。' * 300), ('latest', '新问题', '新回答')]:
+            self.sessions.start(self.session_id, run, prompt, None, str(self.root))
+            self.sessions.event(run, {'type': 'response', 'content': answer})
+
+        settings = SettingsStore(paths.settings)
+        created = configure_model(settings, {'provider': 'openai', 'model': 'test',
+                                             'base_url': 'http://local/v1', 'api_key': 'test'})['profiles'][0]
+        settings.save_profile({'id': created['id'], 'provider_id': created['provider_id'],
+                               'model': created['model'], 'context_window': 32768, 'max_tokens': 110720})
+
+        class SummaryModel:
+            async def complete(self, messages, tools):
+                return {'content': '已总结早期讨论。'}
+
+        self.plugin = SessionCommandsPlugin({}, sessions=self.sessions, settings=settings,
+                                            model_factory=lambda selected: SummaryModel())
+
+    def test_session_without_a_checkpoint_has_no_estimate(self):
+        self.assertIsNone(self.sessions.get(self.session_id)['context_estimate'])
+
+    def test_compact_publishes_the_estimate_to_the_session_payload(self):
+        result = asyncio.run(self.plugin.compact(self.session_id, None))
+        self.assertEqual(result['message'], '已压缩会话上下文')
+        # 前端拿不到新的 model_usage 事件，只能靠这个估算值刷新指示器。
+        self.assertEqual(result['context_estimate']['tokens'], result['after_tokens'])
+        self.assertEqual(self.sessions.get(self.session_id)['context_estimate'], result['context_estimate'])
+
+    def test_real_usage_after_the_checkpoint_replaces_the_estimate(self):
+        asyncio.run(self.plugin.compact(self.session_id, None))
+        self.sessions.start(self.session_id, 'next', '继续', None, str(self.root))
+        self.sessions.event('next', {'type': 'model_usage', 'input_tokens': 1234, 'context_window': 32768})
+        self.assertIsNone(self.sessions.get(self.session_id)['context_estimate'])
+
+    def test_summary_call_usage_does_not_replace_the_estimate(self):
+        asyncio.run(self.plugin.compact(self.session_id, None))
+        self.sessions.start(self.session_id, 'next', '继续', None, str(self.root))
+        self.sessions.event('next', {'type': 'model_usage', 'scope': 'context_compaction', 'input_tokens': 999})
+        self.assertIsNotNone(self.sessions.get(self.session_id)['context_estimate'])
