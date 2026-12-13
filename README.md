@@ -11,7 +11,19 @@ uv sync
 uv run kkbot start
 ```
 
-打开 http://127.0.0.1:8765，点击「设置」填写协议、模型名称、Base URL 和 API Key。支持 OpenAI Chat Completions 兼容协议与 Anthropic Messages 兼容协议。设置保存后立即生效，无需重启。按 Ctrl+C 停止服务；`uv run kkbot start --port 9000` 可修改端口。激活环境（`source .venv/bin/activate`）后也可直接运行 `kkbot start`。
+打开 http://127.0.0.1:8765，点击「设置」填写协议、模型名称、Base URL 和 API Key。支持 OpenAI Chat Completions 兼容协议与 Anthropic Messages 兼容协议。设置保存后立即生效，无需重启。`uv run kkbot start --port 9000` 可修改端口。
+
+`start` 默认后台启动，关闭终端后继续运行；进程号记在 `~/.kkbot/kkbot.pid`，日志在 `~/.kkbot/kkbot.log`。配套命令：
+
+```sh
+uv run kkbot status   # 查看运行状态
+uv run kkbot logs     # 实时跟踪日志（Ctrl+C 仅退出查看）
+uv run kkbot restart  # 重启
+uv run kkbot stop     # 停止
+uv run kkbot start --foreground  # 前台运行（调试或 systemd 托管时用）
+```
+
+激活环境（`source .venv/bin/activate`）后也可直接运行 `kkbot start` 等命令。
 
 浏览器标签页和 WebUI 左侧栏共用彩色 K 标志。默认图片由 Server 插件的 `config.yaml` 指定。沿用默认设置的安装重启后即可看到新标志。自定义时，把 SVG 或 PNG 放到 `~/.kkbot/branding/`，在 `~/.kkbot/plugins.yaml` 的现有 `plugins.server` 条目下添加 `config: {logo: my-logo.svg}`，重启后刷新页面。
 

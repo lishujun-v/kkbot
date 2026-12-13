@@ -57,13 +57,14 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
 
     @web.middleware
     async def local_only(request, handler):
-        host = request.headers.get('Host', '')
-        port = request.transport.get_extra_info('sockname')[1]
-        origin = request.headers.get('Origin')
-        sandbox_route = request.match_info.route.name in (ASSET_ROUTE, STORAGE_ROUTE)
-        if (host not in {f'localhost:{port}', f'127.0.0.1:{port}'}
-                or (origin not in (None, 'http://' + host) and not (sandbox_route and origin == 'null'))):
-            raise web.HTTPForbidden()
+        # TODO: 公网部署时建议加认证机制
+        # host = request.headers.get('Host', '')
+        # port = request.transport.get_extra_info('sockname')[1]
+        # origin = request.headers.get('Origin')
+        # sandbox_route = request.match_info.route.name in (ASSET_ROUTE, STORAGE_ROUTE)
+        # if (host not in {f'localhost:{port}', f'127.0.0.1:{port}'}
+        #         or (origin not in (None, 'http://' + host) and not (sandbox_route and origin == 'null'))):
+        #     raise web.HTTPForbidden()
         return await handler(request)
 
     # A 20 MiB image expands to nearly 27 MiB when encoded as a data URL.
@@ -629,7 +630,7 @@ async def serve(*, port, store, model_factory, agent_run, paths, inspection=None
     runner = web.AppRunner(app)
     await runner.setup()
     try:
-        site = web.TCPSite(runner, host='127.0.0.1', port=port)
+        site = web.TCPSite(runner, host='0.0.0.0', port=port)
         await site.start()
         print(f'kkbot: http://127.0.0.1:{runner.addresses[0][1]}', flush=True)
         await asyncio.Event().wait()

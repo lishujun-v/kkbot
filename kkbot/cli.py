@@ -22,12 +22,18 @@ async def start(port):
 def main():
     parser = argparse.ArgumentParser(prog='kkbot')
     sub = parser.add_subparsers(dest='command', required=True)
-    start_parser = sub.add_parser('start', help='Start the local agent server and Web UI')
+    start_parser = sub.add_parser('start', help='后台启动 agent 服务和 Web UI')
     start_parser.add_argument('--port', type=int, default=8765)
+    start_parser.add_argument('--foreground', action='store_true', help=argparse.SUPPRESS)
     api = sub.add_parser('agent-serve', help='Start the standalone Agent API')
     api.add_argument('--host', default='127.0.0.1')
     api.add_argument('--port', type=int, default=8766)
     api.add_argument('--registry', help='Agent service plugin registry YAML')
+    sub.add_parser('stop', help='停止后台服务')
+    restart_parser = sub.add_parser('restart', help='重启后台服务')
+    restart_parser.add_argument('--port', type=int, default=8765)
+    sub.add_parser('status', help='查看后台服务状态')
+    sub.add_parser('logs', help='实时跟踪后台服务日志（Ctrl+C 仅退出查看）')
     plugins = sub.add_parser('plugin').add_subparsers(dest='action', required=True)
     add = plugins.add_parser('add', help='Install skills from a Claude plugin marketplace')
     add.add_argument('source', help='GitHub owner/repo or local marketplace directory')
@@ -61,7 +67,23 @@ def main():
         print(f'已安装并启用 {target.name}，位置 {target}')
         return
     if args.command == 'start':
-        try:
-            asyncio.run(start(args.port))
-        except KeyboardInterrupt:
-            print('\nkkbot 已停止。')
+        if getattr(args, 'foreground', False):
+            try:
+                asyncio.run(start(args.port))
+            except KeyboardInterrupt:
+                print('\nkkbot 已停止。')
+            return
+        from . import daemon
+        parser.exit(daemon.cmd_start(args.port))
+    if args.command == 'stop':
+        from . import daemon
+        parser.exit(daemon.cmd_stop())
+    if args.command == 'restart':
+        from . import daemon
+        parser.exit(daemon.cmd_restart(args.port))
+    if args.command == 'status':
+        from . import daemon
+        parser.exit(daemon.cmd_status())
+    if args.command == 'logs':
+        from . import daemon
+        parser.exit(daemon.cmd_logs())

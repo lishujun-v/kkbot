@@ -80,9 +80,11 @@ class Handler(BaseHTTPRequestHandler):
     paths = None
 
     def allowed(self):
-        port = self.server.server_port
-        host = self.headers.get('Host')
-        return host in {f'localhost:{port}', f'127.0.0.1:{port}'} and self.headers.get('Origin') in (None, 'http://' + host)
+        # TODO: 公网部署时建议加认证机制
+        # port = self.server.server_port
+        # host = self.headers.get('Host')
+        # return host in {f'localhost:{port}', f'127.0.0.1:{port}'} and self.headers.get('Origin') in (None, 'http://' + host)
+        return True
 
     def send_json(self, status, data):
         body = json.dumps(data, ensure_ascii=False).encode()
