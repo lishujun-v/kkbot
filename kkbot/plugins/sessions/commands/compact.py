@@ -1,4 +1,5 @@
 """Manual compaction of model context, independent of the visible transcript."""
+import asyncio
 import json
 from bisect import bisect_right
 from importlib.resources import files
@@ -13,6 +14,16 @@ SUMMARY_OUTPUT_LIMIT = 3072
 SUMMARY_RETRY_LIMIT = 6144
 SUMMARY_THINKING_LIMIT = 500
 MAX_INPUT_TOKENS = 24000
+# Each batch is one full model round trip, so the total time scales with the batch count.
+BATCH_TIMEOUT_SECONDS = 90
+
+
+class CompactTimeoutError(TimeoutError):
+    """A single summary batch outlived its own budget; the transcript stays untouched."""
+
+    def __init__(self, batch, total, timeout):
+        super().__init__(f'压缩第 {batch}/{total} 批超时（单批 {timeout} 秒）')
+        self.batch, self.total, self.timeout = batch, total, timeout
 
 
 class InvalidSummaryError(RuntimeError):
@@ -47,6 +58,15 @@ def _split_evidence(evidence, instruction, input_budget, handoff_budget):
         fragments.append(evidence[start:end])
         start = end
     return fragments
+
+
+async def _complete(model, messages, batch, total):
+    """Bound one summary batch, so a slow gateway cannot consume the whole command."""
+    try:
+        async with asyncio.timeout(BATCH_TIMEOUT_SECONDS):
+            return await model.complete(messages, [])
+    except TimeoutError as exc:
+        raise CompactTimeoutError(batch, total, BATCH_TIMEOUT_SECONDS) from exc
 
 
 async def summarize_earlier(history, model_factory, *, window, max_output, thinking_budget=0, progress=None):
@@ -86,7 +106,7 @@ async def summarize_earlier(history, model_factory, *, window, max_output, think
         log.info('Compact batch started batch={}/{} input_estimate={} output_limit={}',
                  completed, total, input_tokens, output_budget)
         try:
-            response = await model.complete(messages, [])
+            response = await _complete(model, messages, completed, total)
         except ModelOutputLimitError as exc:
             _log_truncation(completed, total, output_budget, exc)
             if retry_budget <= output_budget:
@@ -97,7 +117,7 @@ async def summarize_earlier(history, model_factory, *, window, max_output, think
             output_budget = retry_budget
             model = model_factory(output_budget)
             try:
-                response = await model.complete(messages, [])
+                response = await _complete(model, messages, completed, total)
             except ModelOutputLimitError as retry_exc:
                 _log_truncation(completed, total, output_budget, retry_exc)
                 raise
