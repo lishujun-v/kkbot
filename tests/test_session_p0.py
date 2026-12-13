@@ -150,8 +150,10 @@ class SessionProtocolTests(unittest.IsolatedAsyncioTestCase):
             paths = initialize(AppPaths(Path(root) / '.kkbot'), legacy_data=Path(root) / 'missing')
             settings = SettingsStore(paths.settings)
             configure_model(settings, {'provider':'openai', 'model':'test', 'base_url':'https://example.com', 'api_key':'secret'})
+            entered = asyncio.Event()
             cancelled = asyncio.Event()
             async def agent(*args, **kwargs):
+                entered.set()
                 try:
                     await asyncio.Event().wait()
                 finally:
@@ -163,6 +165,9 @@ class SessionProtocolTests(unittest.IsolatedAsyncioTestCase):
                 await ws.send_json({'type':'run', 'run_id':'run1', 'session_id':'session1', 'prompt':'hello'})
                 started = await ws.receive_json()
                 self.assertEqual(started['type'], 'started')
+                # started 事件早于 Agent 真正开始执行；等 Agent 进入后再取消，
+                # 否则取消可能落在启动前的准备阶段，Agent 根本不会被调用。
+                await asyncio.wait_for(entered.wait(), 5)
                 await ws.send_json({'type':'cancel', 'run_id':'run1'})
                 stopped = await ws.receive_json()
                 self.assertEqual(stopped['type'], 'cancelled')

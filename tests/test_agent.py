@@ -2,8 +2,12 @@ import asyncio
 import json
 import tempfile
 import unittest
+from importlib.resources import files
 from pathlib import Path
 from kkbot.plugins.agent.service import Config, run_agent
+
+# 模型空回复时，重试请求临时追加的提示语；措辞改动时测试随之更新。
+EMPTY_REPLY_INSTRUCTION = files('kkbot.plugins.model').joinpath('empty_reply.md').read_text(encoding='utf-8').strip()
 
 
 class FakeModel:
@@ -11,18 +15,37 @@ class FakeModel:
     async def complete(self, messages, tools): return next(self.messages)
 
 
+def mentions_instruction(messages):
+    """提示语是否出现在这批消息里；用于区分临时重试请求与会话历史。"""
+    return any(EMPTY_REPLY_INSTRUCTION in str(message.get('content') or '') for message in messages)
+
+
 class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_model_response_retried_without_polluting_history(self):
+        """模型空回复时带提示语重试一次，且提示语不留在会话历史里。"""
         class EmptyThenAnswer:
             def __init__(self): self.requests = []
             async def complete(self, messages, tools):
-                self.requests.append(list(messages))
+                self.requests.append([{key: value for key, value in message.items()} for message in messages])
                 return {'role': 'assistant', 'content': None} if len(self.requests) == 1 else {'role': 'assistant', 'content': 'done'}
         model = EmptyThenAnswer()
+        events = []
         with tempfile.TemporaryDirectory() as directory:
-            state = await run_agent('test', model, Config(data_dir=Path(directory), workdir=Path(directory)))
+            state = await run_agent('test', model,
+                                    Config(data_dir=Path(directory), workdir=Path(directory)),
+                                    observe=events.append)
+        # 空回复被重试救回，用户拿到有效答案。
         self.assertEqual(state['final_answer'], 'done')
-        self.assertEqual(model.requests[0], model.requests[1])
+        self.assertEqual(len(model.requests), 2)
+        self.assertIn('model_retry', [event.get('type') for event in events])
+        # 第一次是原始请求，第二次才带上要求重新作答的提示语。
+        self.assertFalse(mentions_instruction(model.requests[0]))
+        self.assertTrue(mentions_instruction(model.requests[1]))
+        # 重试只追加提示语，其余消息原样保留。
+        self.assertEqual(model.requests[1][1:], model.requests[0][1:])
+        # 提示语只作用于重试那一次请求，不写回会话历史。
+        self.assertFalse(mentions_instruction(state['messages']))
+        self.assertEqual([message['role'] for message in state['messages']], ['system', 'user', 'assistant'])
 
     async def test_repeated_empty_model_response_is_explained(self):
         model = FakeModel([{'role': 'assistant', 'content': None}] * 2)
