@@ -9,6 +9,7 @@ from kkbot.plugins.agent.service import Config, run_agent
 from kkbot.plugins.model.diagnostics import observe_exchanges
 from kkbot.plugins.model.providers import AnthropicModel, ModelOutputLimitError, OpenAICompatibleModel
 from kkbot.plugins.settings.store import SettingsStore
+from tests.log_helpers import capture_logs
 
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):
@@ -27,7 +28,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             (root / 'notes.md').write_text('private-tool-result')
             config = Config(data_dir=root, workdir=root, trace_dir=root, run_id='test-run')
             with (patch('kkbot.plugins.model.streaming.stream_openai', side_effect=replies) as stream,
-                  self.assertLogs('kkbot.plugins.model.nodes', level='INFO') as logs):
+                  capture_logs('kkbot.plugins.model.nodes') as logs):
                 result = await run_agent('private-prompt', model, config, observe=observed.append)
             trace = [json.loads(line) for line in (root / 'sessions' / 'test-run.jsonl').read_text().splitlines()]
 

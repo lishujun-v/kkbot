@@ -1,10 +1,12 @@
 """Fair scheduling with serial execution within each session lane."""
 import asyncio
-import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
+from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
+
+log = get_logger(__name__)
 
 
 @dataclass
@@ -75,7 +77,7 @@ class Inbox:
                 try:
                     await handler(message)
                 except Exception:
-                    logging.getLogger(__name__).exception('Inbox task failed run_id=%s', run_id)
+                    log.exception('Inbox task failed run_id={}', run_id)
 
         def release(task):
             self.tasks.pop(run_id)

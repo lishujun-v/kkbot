@@ -1,8 +1,8 @@
 """Command-line lifecycle for the local application."""
 import argparse
 import asyncio
-import logging
 import subprocess
+from .plugins.observability.logging import configure as configure_logging
 from .plugins.plugin_manager.packages import install
 from .cordis import Runtime
 from .plugins.loader import load_plugin_registry, mount_plugins
@@ -36,6 +36,10 @@ def main():
     validate = apps.add_parser('validate', help='Validate a local KKApps package')
     validate.add_argument('directory', help='Directory containing app.yaml')
     args = parser.parse_args()
+    if args.command in {'start', 'agent-serve'}:
+        # The logging plugin re-applies the user's configuration when it mounts;
+        # configuring here as well keeps output before the runtime mounts formatted.
+        configure_logging()
     if args.command == 'agent-serve':
         from .plugins.agent_access.server.cli import serve
         serve(args)
@@ -57,7 +61,6 @@ def main():
         print(f'已安装并启用 {target.name}，位置 {target}')
         return
     if args.command == 'start':
-        logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
         try:
             asyncio.run(start(args.port))
         except KeyboardInterrupt:

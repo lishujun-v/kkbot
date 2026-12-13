@@ -1,18 +1,18 @@
 """Persistent, server-owned scheduled agent tasks."""
 import asyncio
-import logging
 import math
 import os
 import time
 import uuid
 from pathlib import Path
 
+from ..observability.logging import get_logger
 from ..base import BuiltinPlugin
 from ..messaging.inbox import Inbox
 from ..messaging.outbox import Outbox
 from ..messaging.message_processor import MessageProcessor
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 class Scheduler:
@@ -119,7 +119,7 @@ class Scheduler:
                                   model_id=job['model_id'])
         except Exception as exc:
             self.active.pop(run_id, None)
-            log.exception('Scheduled task dispatch failed id=%s', job['id'])
+            log.exception('Scheduled task dispatch failed id={}', job['id'])
             with self.db:
                 self.db.execute('UPDATE schedules SET last_error=? WHERE id=?', (str(exc)[:500], job['id']))
 

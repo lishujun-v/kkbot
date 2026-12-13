@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import time
 import asyncio
-import logging
 import uuid
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+from ..observability.logging import get_logger
 from ...cordis import Runtime
 from .composition import task_plugin_classes
 from .environment import RunControls
@@ -16,7 +16,7 @@ from .task_modes import DEFAULT_TASK_MODE, validate_task_mode
 from ..loader import create_plugins, mount_plugins
 from ..settings.paths import AppPaths, initialize
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 DEFAULT_MAX_ITERATIONS = 1000
 
 
@@ -87,26 +87,26 @@ async def run_agent(user_input: str, model: Model, config: Config | None = None,
             if event.get('type') == 'model_exchange':
                 return
             if event.get('node'):
-                log.info('run=%s node=%s status=%s duration_ms=%s', initial['run_id'], event['node'], event.get('status'), event.get('duration_ms', '-'))
+                log.info('run={} node={} status={} duration_ms={}', initial['run_id'], event['node'], event.get('status'), event.get('duration_ms', '-'))
             elif event.get('type') in ('tool_start', 'tool_result'):
-                log.info('run=%s event=%s tool=%s', initial['run_id'], event['type'], event.get('tool'))
+                log.info('run={} event={} tool={}', initial['run_id'], event['type'], event.get('tool'))
             if observe:
                 observe(event)
         config.emit = emit
-        log.info('run=%s started', initial['run_id'])
+        log.info('run={} started', initial['run_id'])
         result = await runtime.get_service('agent.orchestrator')(initial, emit)
         trace.record({'type': 'session_end', 'status': result.get('status'), 'response': result.get('final_answer'), 'error': result.get('stop_reason')})
-        log.info('run=%s ended status=%s reason=%s', initial['run_id'], result.get('status'), result.get('stop_reason', '-'))
+        log.info('run={} ended status={} reason={}', initial['run_id'], result.get('status'), result.get('stop_reason', '-'))
         return result
     except asyncio.CancelledError:
         if trace:
             trace.record({'type': 'session_end', 'status': 'cancelled'})
-        log.info('run=%s cancelled', initial['run_id'])
+        log.info('run={} cancelled', initial['run_id'])
         raise
     except Exception:
         if trace:
             trace.record({'type': 'session_end', 'status': 'failed', 'error': '任务执行异常，详见服务端日志'})
-        log.exception('run=%s failed', initial['run_id'])
+        log.exception('run={} failed', initial['run_id'])
         raise
     finally:
         if trace:

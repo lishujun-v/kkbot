@@ -1,19 +1,19 @@
 """Cordis service for slash commands that act on sessions."""
 import asyncio
 import json
-import logging
 import unicodedata
 from time import monotonic
 
 from aiohttp import web
 
+from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
 from ...agent.context import estimate_tokens
 from ...messaging.inbox import SessionBusyError
 from ...model import ModelOutputLimitError, ProviderRequestError
 from .compact import InvalidSummaryError, SUMMARY_RETRY_LIMIT, SUMMARY_THINKING_LIMIT, summarize_earlier
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 PROGRESS_FORMAT = 'application/x-ndjson'
 
 
@@ -96,18 +96,18 @@ class SessionCommandsPlugin(BuiltinPlugin):
         except (TypeError, ValueError) as exc:
             return {'error': str(exc)}, 400
         except TimeoutError:
-            log.warning('Session compaction timed out session=%s', session_id)
+            log.warning('Session compaction timed out session={}', session_id)
             return {'error': '压缩超时，已保留原有上下文'}, 504
         except ModelOutputLimitError as exc:
-            log.warning('Session compaction exceeded model output limit session=%s', session_id)
+            log.warning('Session compaction exceeded model output limit session={}', session_id)
             if exc.visible_chars == 0 and (exc.reasoning_reported or exc.reasoning_tokens):
                 return {'error': '模型在生成摘要正文前已耗尽输出预算，已保留原有上下文'}, 502
             return {'error': '模型摘要达到输出上限，已保留原有上下文'}, 502
         except (InvalidSummaryError, ProviderRequestError) as exc:
-            log.warning('Session compaction failed session=%s reason=%s', session_id, exc)
+            log.warning('Session compaction failed session={} reason={}', session_id, exc)
             return {'error': f'{exc}，已保留原有上下文'}, 502
         except Exception:
-            log.exception('Session command failed command=%s session=%s', command, session_id)
+            log.exception('Session command failed command={} session={}', command, session_id)
             return {'error': '压缩失败，已保留原有上下文' if command == 'compact'
                     else '会话命令执行失败，请重试'}, 502
 
@@ -133,7 +133,7 @@ class SessionCommandsPlugin(BuiltinPlugin):
 
         started = monotonic()
         before_tokens = estimate_tokens(history)
-        log.info('Session compaction started session=%s input_estimate=%d context_window=%d',
+        log.info('Session compaction started session={} input_estimate={} context_window={}',
                  session_id, before_tokens, window)
         async with asyncio.timeout(120):
             compacted = await summarize_earlier(history, create_summary_model, window=window,
@@ -145,6 +145,6 @@ class SessionCommandsPlugin(BuiltinPlugin):
             await progress(phase='saving')
         self.sessions.save_compaction(session_id, cutoff, compacted)
         after_tokens = estimate_tokens(compacted)
-        log.info('Session compaction saved session=%s input_estimate=%d result_estimate=%d elapsed=%.2fs',
+        log.info('Session compaction saved session={} input_estimate={} result_estimate={} elapsed={:.2f}s',
                  session_id, before_tokens, after_tokens, monotonic() - started)
         return {'message': '已压缩会话上下文', 'before_tokens': before_tokens, 'after_tokens': after_tokens}

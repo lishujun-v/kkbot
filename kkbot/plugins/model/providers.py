@@ -2,18 +2,18 @@
 import asyncio
 import hashlib
 import json
-import logging
 import re
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+from ..observability.logging import get_logger
 from .diagnostics import record_exchange
 from .vision import prepare_images
 from .messages import format_messages
 from .reasoning import ANTHROPIC_DEFAULT_OUTPUT
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 OUTPUT_LIMIT_MESSAGE = ('模型输出达到 max_tokens 上限，回复或工具调用被截断。'
                         '可以限制模型的思考预算，或将请求拆成更小的步骤。')

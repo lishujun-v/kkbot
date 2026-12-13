@@ -1,15 +1,15 @@
 """Consume admitted messages and publish their task events."""
 import asyncio
-import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from ...observability.logging import get_logger
 from ...base import BuiltinPlugin
 from ...agent.environment import RunControls, RunOptions
 from ...agent.task_modes import DEFAULT_TASK_MODE, validate_task_mode
 from ...sessions.session import is_plan_continuation, with_file_references
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 TERMINAL_EVENTS = ('response', 'error', 'cancelled', 'interrupted')
 
 
@@ -195,7 +195,7 @@ class MessageProcessor:
                 self.emit(item.run_id, {'type': 'cancelled'})
                 raise
             except Exception:
-                log.exception('Message processing failed run_id=%s', item.run_id)
+                log.exception('Message processing failed run_id={}', item.run_id)
                 self.emit(item.run_id, {'type': 'error', 'message': '消息处理失败，请查看服务端日志'})
             finally:
                 self.running.discard(item.run_id)

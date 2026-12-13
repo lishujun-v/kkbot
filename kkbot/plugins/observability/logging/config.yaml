@@ -1,0 +1,11 @@
+# level: TRACE / DEBUG / INFO / SUCCESS / WARNING / ERROR / CRITICAL
+level: INFO
+# color: null 表示按输出流是否为终端自动决定，也可显式写 true 或 false
+color: null
+# file: 额外写入的日志文件（纯文本、自动轮转）；null 表示只输出到终端
+file: null
+rotation: 10 MB
+retention: 5
+# backtrace 展开异常栈的调用上下文；diagnose 会打印栈上变量，可能包含模型请求内容，默认关闭
+backtrace: false
+diagnose: false

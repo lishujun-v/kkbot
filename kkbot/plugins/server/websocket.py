@@ -1,11 +1,11 @@
 """Same-origin HTTP and WebSocket transport for the local server plugin."""
 import asyncio
 import json
-import logging
 import os
 from pathlib import Path
 from functools import partial
 
+from ..observability.logging import get_logger
 from ...cordis import Runtime
 from ..artifacts.http import serve_file
 from ..kkapps import APP_CATALOG, APP_STORAGE
@@ -32,7 +32,7 @@ from .uploads import save_attachment
 from ..sessions.session import SessionStore, validate_file_references, with_file_references
 from ..sessions.commands import reject_chat_command
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 MAX_MESSAGE = 524288
 
 
@@ -484,7 +484,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                                      task_mode=data.get('task_mode', DEFAULT_TASK_MODE),
                                      on_admitted=lambda: subscribe(run_id, session_id), file_references=references,
                                      live_settings=True, browser_preview=partial(preview.request, run_id))
-                    log.info('WebSocket run accepted run_id=%s history_messages=%d', run_id, len(history))
+                    log.info('WebSocket run accepted run_id={} history_messages={}', run_id, len(history))
                 except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
                     outbox.publish({'type': 'error', 'message': str(exc), 'run_id': data.get('run_id') if isinstance(data, dict) else None})
         finally:
