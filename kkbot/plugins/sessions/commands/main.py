@@ -11,10 +11,13 @@ from ...base import BuiltinPlugin
 from ...agent.context import estimate_tokens
 from ...messaging.inbox import SessionBusyError
 from ...model import ModelOutputLimitError, ProviderRequestError
-from .compact import InvalidSummaryError, SUMMARY_RETRY_LIMIT, SUMMARY_THINKING_LIMIT, summarize_earlier
+from .compact import (BATCH_TIMEOUT_SECONDS, CompactTimeoutError, InvalidSummaryError, SUMMARY_RETRY_LIMIT,
+                      SUMMARY_THINKING_LIMIT, summarize_earlier)
 
 log = get_logger(__name__)
 PROGRESS_FORMAT = 'application/x-ndjson'
+# Per-batch budgets already bound the work; this only stops a wedged request from hanging the command.
+COMPACTION_TIMEOUT_SECONDS = 1800
 
 
 def reject_chat_command(prompt):
@@ -95,9 +98,14 @@ class SessionCommandsPlugin(BuiltinPlugin):
             return {'error': exc.args[0]}, 404
         except (TypeError, ValueError) as exc:
             return {'error': str(exc)}, 400
+        except CompactTimeoutError as exc:
+            log.warning('Session compaction timed out session={} batch={}/{} batch_timeout={} reason={}',
+                        session_id, exc.batch, exc.total, exc.timeout, exc.__cause__ or '批内超时')
+            return {'error': f'压缩超时（第 {exc.batch}/{exc.total} 批，单批 {exc.timeout} 秒），已保留原有上下文'}, 504
         except TimeoutError:
-            log.warning('Session compaction timed out session={}', session_id)
-            return {'error': '压缩超时，已保留原有上下文'}, 504
+            log.warning('Session compaction exceeded the overall budget session={} budget={}',
+                        session_id, COMPACTION_TIMEOUT_SECONDS)
+            return {'error': f'压缩超时（整体超过 {COMPACTION_TIMEOUT_SECONDS // 60} 分钟），已保留原有上下文'}, 504
         except ModelOutputLimitError as exc:
             log.warning('Session compaction exceeded model output limit session={}', session_id)
             if exc.visible_chars == 0 and (exc.reasoning_reported or exc.reasoning_tokens):
@@ -125,7 +133,9 @@ class SessionCommandsPlugin(BuiltinPlugin):
             raise ValueError('请先在设置中配置模型和 API Key')
         window = settings.get('context_window') or 32768
         max_output = settings.get('max_tokens') or SUMMARY_RETRY_LIMIT
-        thinking_budget = min(settings.get('thinking_token_budget') or 0, SUMMARY_THINKING_LIMIT)
+        # A summary still needs a little thinking; never leave a reasoning model uncapped.
+        thinking_budget = min(settings.get('thinking_token_budget') or SUMMARY_THINKING_LIMIT,
+                              SUMMARY_THINKING_LIMIT)
 
         def create_summary_model(max_tokens):
             return self.model_factory({**settings, 'max_tokens': max_tokens,
@@ -133,9 +143,9 @@ class SessionCommandsPlugin(BuiltinPlugin):
 
         started = monotonic()
         before_tokens = estimate_tokens(history)
-        log.info('Session compaction started session={} input_estimate={} context_window={}',
-                 session_id, before_tokens, window)
-        async with asyncio.timeout(120):
+        log.info('Session compaction started session={} input_estimate={} context_window={} batch_timeout={}',
+                 session_id, before_tokens, window, BATCH_TIMEOUT_SECONDS)
+        async with asyncio.timeout(COMPACTION_TIMEOUT_SECONDS):
             compacted = await summarize_earlier(history, create_summary_model, window=window,
                                                 max_output=max_output, thinking_budget=thinking_budget,
                                                 progress=progress)
