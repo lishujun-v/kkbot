@@ -80,8 +80,8 @@ class RuntimeDeliveryTests(unittest.IsolatedAsyncioTestCase):
             return {'status': 'stopped', 'stop_reason': 'timeout'}
         paths = SimpleNamespace(data=Path('.'), workspace=Path('.'))
         await execute_agent(agent, paths, None, 'test', [], None, Path('.'), events.append)
-        self.assertEqual(budgets, [3600])
-        self.assertEqual(events[-1]['message'], '任务整体执行超时（1 小时），当前阶段：工具执行：bash')
+        self.assertEqual(budgets, [10800])
+        self.assertEqual(events[-1]['message'], '任务整体执行超时（3 小时），当前阶段：工具执行：bash')
 
     async def test_tool_start_is_delivered_while_handler_is_running_and_cancelled_on_timeout(self):
         outbox, registry = Outbox(), ToolRegistry()

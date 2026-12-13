@@ -17,6 +17,8 @@ uv run kkbot start
 
 模型配置保存在 `~/.kkbot/settings.yaml`，顶层只有 `providers` 和 `models`：服务商以唯一的 `name` 标识并保存协议、地址和 API Key；模型的 `provider` 字段引用服务商名称，`default` 标记默认模型。首次添加模型时设为默认，此后可在设置中手动切换。API Key 以明文保存在权限为 600 的本地配置文件中。
 
+「设置 → 模型配置」中的「主模型」服务于聊天和 Agent 推理。「其他模型」单独保存分类、打分等 HTTP JSON 服务，支持 POST、无认证或 Bearer token，以及输入样例和输出 JSON Schema。点击「测试输入与输出」会发送样例并校验响应。配置和令牌保存在权限为 600 的 `~/.kkbot/data/auxiliary-models.json`。其他模型由功能单独接入，聊天模型下拉列表只显示主模型。
+
 所有模型都在对话输入框显示推理强度，默认选「中」。选择仅应用于当前对话任务，无需在模型配置中填写预算。已有的思考预算配置继续兼容读取，对话请求的预算由所选档位决定。
 
 OpenAI 兼容网关的五档思考预算为低 500、中 1,000、高 2,000、极高 3,000 和 Ultra 4,000 tokens。OpenAI 官方端点使用原生推理强度参数。Anthropic 兼容端点使用 1,024、1,536、2,048、3,000 和 4,000 tokens 的扩展思考预算。如果最大输出限制了可选档位，默认使用可用的最低档，或在没有可用档位时使用服务默认。服务明确拒绝推理参数时，请求会回退到服务默认行为并记录日志。
@@ -36,7 +38,10 @@ Anthropic 协议的 Base URL 可以填写网关根路径或以 `/v1` 结尾的�
 ├── ui.yaml                  # 通用界面偏好，首次保存时生成
 ├── data/
 │   ├── system_prompt.md
-│   ├── memory.md            # 可选
+│   ├── memory.md            # 可选，旧版只读记忆
+│   ├── memories/
+│   │   ├── USER.md          # 用户画像
+│   │   └── knowledge.sqlite3 # 客观知识图谱
 │   └── skills/
 └── workspace/               # Bash 的默认工作目录
 ```
@@ -73,6 +78,12 @@ WebUI 输入框可为每条任务选择工具执行模式，排队任务保留�
 
 Bash 默认优先使用启动 kkbot 的 Python 虚拟环境；`python` 和 `uv run python` 均指向该环境。uv 不会自动同步项目依赖或下载 Python，缓存放在当前工作区的 `.kkbot-uv-cache`。受限模式允许只读访问该虚拟环境及其基础 Python 运行库，不允许修改工作区之外的环境。uv 或 pip 的显式安装命令仍遵循所选执行模式；自动模式并不禁止用户或模型执行安装命令。
 
+## 自我进化
+
+主导航的「自我进化」可接收用户和 KKBot 创建的待办。开启自动执行后，任务按顺序在后台运行。页面提供执行轨迹、用户确认和任务产物。代码方向先由 KKBot 只读分析。你勾选具体目标后，同一次选择组成一个执行批次。详情按顺序展示设计方案、开发说明、pytest 结果和浏览器实测截图，通过验证后即可试用 Git 候选版本。
+
+点击「试用此版本」会在独立端口部署该版本并打开本地默认浏览器。可以从任意待验收版本发起重改，也可以保留所选版本并自动提交到本地目标分支。试用时若需要对话，可以配置独立的测试模型。[自我进化工作台设计与验收](docs/agent-evolution.md)
+
 ## 插件与任务流程
 
 默认任务工具包括 `web_search`、`find_files` 和 `grep`，由任务级运行时加载。
@@ -84,7 +95,7 @@ Cordis 根据插件的 `inject` 和 `provides` 管理服务依赖与生命周期
 
 WebSocket 消息通过 inbox 和 message-processor 进入任务，任务事件通过 outbox 返回前端；loop 插件创建任务循环，按需调用循环内编排与工具执行服务；轮次上限、超时、取消和执行轨迹继续生效。插件之间通过 Cordis 获取服务，并用 `Result` 传递对任务共享状态的修改；可替换具体能力插件或编排插件来扩展任务流程。应用级插件注册在 `~/.kkbot/plugins.yaml`；任务级插件默认集合在 `kkbot/plugins/__init__.py`，两者分别装载。已有配置中的旧包名插件入口仍可读取，新配置统一使用 `kkbot.plugins`。
 
-模型流式请求的连接超时为 60 秒，读取超时为连续无网络数据 120 秒，并非生成总时长；可在启动前设置 `KKBOT_MODEL_IDLE_TIMEOUT_SECONDS` 调整读取超时（大于 0，最大 3600 秒），仍受任务整体时限约束。非流式请求使用 60 秒网络超时。模型插件在发送前清理空消息、内部元数据和无效 Unicode，并保留工具调用及多模态内容；原会话历史不会被修改。
+Agent 等待流式模型首个正文、思考内容或工具调用的默认时限为 25 秒。超时会取消当前请求并重试一次，再次超时会显示原因。模型开始输出后，连接超时为 60 秒，读取超时为连续无网络数据 120 秒，生成仍受任务整体时限约束。可在启动前设置 `KKBOT_MODEL_FIRST_OUTPUT_TIMEOUT_SECONDS` 和 `KKBOT_MODEL_IDLE_TIMEOUT_SECONDS` 调整两种等待时限（大于 0，最大 3600 秒）。非流式请求使用 60 秒网络超时。模型插件在发送前清理空消息、内部元数据和无效 Unicode，并保留工具调用及多模态内容。原会话历史保留。
 
 OpenAI Chat Completions 和 Anthropic Messages 模型请求使用流式响应。模型提供正文或思考增量时，服务端以 `model_delta` 事件实时转发，`kind` 分别为 `content` 和 `thinking`；完成后仍发送完整 `response`，便于兼容现有客户端和会话历史。工具调用分片在服务端组装后执行，流式事件同样保存在会话和执行轨迹中。思考内容只在模型或网关实际返回时展示；当前不会强制启用模型的思考模式。若网关忽略流式参数并返回普通 JSON，界面会在完整响应到达后显示内容。
 
@@ -109,7 +120,18 @@ OpenAI Chat Completions 和 Anthropic Messages 模型请求使用流式响应。
 uv run python -m unittest discover -s tests -v
 ```
 
-`~/.kkbot/data/system_prompt.md` 是基础指令；可选 `memory.md` 和 `skills/<名称>/SKILL.md` 在每次运行时加载。旧版 `system_prompt.txt` 会在缺少 Markdown 文件时复制迁移，原文件保留。长期记忆写回尚未实现。`kkbot/plugins.yaml` 是首次启动时复制的默认模板；后续生效的配置位于 `~/.kkbot/plugins.yaml`。
+`~/.kkbot/data/system_prompt.md` 是基础指令。旧版 `system_prompt.txt` 会在缺少 Markdown 文件时复制迁移，原文件保留。`kkbot/plugins.yaml` 是首次启动时复制的默认模板；后续生效的配置位于 `~/.kkbot/plugins.yaml`。
+
+### 长期记忆
+
+可以在聊天里说「记住我偏好先给结论」「记住 kkbot 用 uv 管理依赖」「把我偏好先给结论改为先给摘要」或「忘记这条偏好」。kkbot 通过 `memory` 工具查看、添加、更新和删除条目，也可以主动保存明确的长期偏好和已经验证的可复用事实。WebUI 的授权模式会按现有工具规则请求确认。
+
+- `~/.kkbot/data/memories/USER.md` 保存称呼、沟通偏好和长期工作习惯，上限 1,375 字符。可手动编辑，每条写成一行 `- 内容`。每次任务开始时读取画像快照。
+- `~/.kkbot/data/memories/knowledge.sqlite3` 保存客观知识图谱。节点包含 Markdown 正文、分类、适用项目和来源。两条事实可用有方向的关系连接，例如「构建脚本 → 依赖 → Node.js」。知识库没有全库字符数上限。
+
+第一次打开知识库时，旧版 `KNOWLEDGE.md` 会导入一次，原文件保留。之后通过 `memory` 工具维护 SQLite 内的记录。独立的旧版 `~/.kkbot/data/memory.md` 继续作为兼容资料在任务开始时读取。
+
+客观知识通过 `memory` 的 `search` 按关键词查询，可按分类和项目过滤。用 `get` 按节点 ID 读取正文，用 `link` 和 `unlink` 管理关系，用 `neighbors` 按页展开一跳关系。列表、搜索和邻居结果每页默认 5 条，最多 10 条。只有查询返回的条目才会进入当前对话的模型上下文。人物画像快照和工具返回的知识都可能出现在任务轨迹中。
 
 提示词插件每次任务会把内置 `self_knowledge.md` 和当前工作目录、数据目录、轨迹目录等运行信息放入系统上下文，在 WebUI 的轨迹视图中可查看。自述说明会话与项目目录的关系、会话管理入口和配置文件位置，适用于已有的自定义系统提示词。运行信息仅从任务配置取值，无需读取模型凭据或浏览其他会话。
 
@@ -121,7 +143,7 @@ uv run python -m unittest discover -s tests -v
 
 连接 `ws://127.0.0.1:8765/api/ws` 后发送 `{"type":"run","run_id":"唯一任务 ID","prompt":"问题","history":[]}`。run 帧可携带 session_id。同一会话跨连接串行，不同会话可并行；省略 session_id 时按连接串行。每个会话最多一个执行中任务和 16 条待执行消息，每个连接最多提交 17 个运行中或待执行的任务。有积压时返回 queued 事件和排在前面的任务数 ahead。有会话的任务从服务端读取历史。省略 session_id 时由客户端携带 history。WebUI 允许在处理时继续输入，待发消息暂存在当前页面，轮到时才提交。服务端消息包含 `run_id`，节点事件包含 `node`、`status`；工具事件依次为 `tool_start`（工具名、调用 ID、参数）和 `tool_result`（调用 ID 和工具结果对象），最终发送 `response` 或 `error`。工具结果在命令结束时返回，当前不逐行流式传输。有会话的任务事件包含递增的 `event_seq`。重连时发送 `{"type":"resume","session_id":"会话 ID","run_id":"任务 ID","after":事件序号}`，服务端按顺序补发此序号之后的事件；任务仍在运行或排队时发送 `attached`，随后继续推送实时事件。省略 session_id 的临时任务随连接关闭。
 
-默认任务工具包括 bash、read_file、list_dir、write_file 和 edit_file。文件工具使用当前任务 workspace 的相对路径，不跟随符号链接；read_file 最多读取 16 KiB，write_file 只创建新文件，edit_file 要求替换文本恰好出现一次，写入和编辑限制为 1 MiB。它们不能访问 workspace 根目录下的 sessions 目录；Bash 使用自身的执行限制。工具调用及结果通过现有事件通道和轨迹回传。Bash 支持 command/cmd、working_dir/workdir、shell（bash、sh、zsh）、login、max_runtime/timeout（秒）和 max_output_chars/max_output_tokens（每个输出流独立按字符计）。前台命令默认 60 秒，返回 stdout、stderr 和 exit_code。同轮连续的独立只读工具调用可并行执行，每批最多 4 个。Bash、写入和其他默认工具按原顺序独占执行。结果或错误按调用 ID 实时回传前端，并按模型给出的调用顺序交回模型。默认最多 200 轮，整个任务的执行预算为 1 小时（3600 秒）；其他工具默认单次最多执行 180 秒。Bash 按自身的超时参数执行，超时后终止进程并将已捕获的输出和超时结果交给模型，由模型决定后续处理。普通工具错误不会直接终止循环；用户取消及任务整体超时仍会中止正在执行的操作。达到轮数上限时，runner 在剩余时间内请求一次不带工具的进展总结，并明确提示任务已因轮数上限停止。
+默认任务工具包括 bash、read_file、list_dir、write_file 和 edit_file。文件工具使用当前任务 workspace 的相对路径，不跟随符号链接；read_file 最多读取 16 KiB，write_file 只创建新文件，edit_file 要求替换文本恰好出现一次，写入和编辑限制为 1 MiB。它们不能访问 workspace 根目录下的 sessions 目录；Bash 使用自身的执行限制。工具调用及结果通过现有事件通道和轨迹回传。Bash 支持 command/cmd、working_dir/workdir、shell（bash、sh、zsh）、login、max_runtime/timeout（秒）和 max_output_chars/max_output_tokens（每个输出流独立按字符计）。前台命令默认 60 秒，返回 stdout、stderr 和 exit_code。同轮连续的独立只读工具调用可并行执行，每批最多 4 个。Bash、写入和其他默认工具按原顺序独占执行。结果或错误按调用 ID 实时回传前端，并按模型给出的调用顺序交回模型。默认最多 1000 轮，整个任务的执行预算为 3 小时（10800 秒）；其他工具默认单次最多执行 180 秒。Bash 按自身的超时参数执行，超时后终止进程并将已捕获的输出和超时结果交给模型，由模型决定后续处理。普通工具错误不会直接终止循环；用户取消及任务整体超时仍会中止正在执行的操作。达到轮数上限时，runner 在剩余时间内请求一次不带工具的进展总结，并明确提示任务已因轮数上限停止。
 
 Bash 遇到缺失的第三方 Python 依赖时会提示使用 `uv pip install --python <kkbot .venv/bin/python3> <包名>`，由用户决定是否安装。若缺少的是原生系统命令，Agent 会报告具体命令并等待用户决定。虚拟环境缺少 `pip` 或 `pip3` 时，Bash 会返回本地提示，避免调用系统安装入口。
 
@@ -129,7 +151,9 @@ Bash 遇到缺失的第三方 Python 依赖时会提示使用 `uv pip install --
 
 WebUI 主导航的「插件」显示一张静态插件声明图，包含应用插件、服务端插件、默认任务插件及注册配置中未启用的插件；无需启动任务即可查看。节点标签说明插件何时加载，箭头方向为服务提供者到消费者，不代表任务执行顺序。未启用的第三方插件不会被导入，其服务声明无法展示。
 
-WebUI 最左侧是常驻主导航。首页旁边的会话栏保留普通会话、项目和搜索。桌面上可拖动分隔线调整宽度，拖到左侧即可收起，再向右拖动即可展开。侧栏按钮也可收展，浏览器会记住桌面宽度和收起状态。窄屏使用抽屉。资料空间显示当前工作目录的文件，定时任务页读取服务端任务列表。
+WebUI 最左侧是常驻主导航。首页旁边的会话栏保留普通会话、项目和搜索。桌面上可拖动分隔线调整宽度，拖到左侧即可收起，再向右拖动即可展开。侧栏按钮也可收展，浏览器会记住桌面宽度和收起状态。窄屏使用抽屉。定时任务页读取服务端任务列表。
+
+资料空间的「知识」页读取 Agent 保存的客观知识。3D 图谱默认打开，拖动旋转、滚轮缩放，按住 Shift 拖动可平移。选中节点可阅读原文、来源及关联。「列表」支持按关键词、分类和项目检索全部客观知识。图谱从最近保存的知识开始展示，搜索结果和关联条目可定位到较早保存的节点。「文件」页提供当前工作目录的浏览与预览。
 
 ### WebUI 插件
 
@@ -174,7 +198,7 @@ Agent 自主选择执行策略。任务从 ReAct 开始，复杂任务可由模�
 
 在常规或代码模式向 kkbot 发送「创建一个 KKApps 应用」时，模型可通过 `list_skills` 发现 `create_app`，用 `read_skill` 读取工作流程，再用 `read_app_guide` 按需读取[应用清单 v1](data/skills/create_app/references/manifest.md)和[验收与发布](data/skills/create_app/references/verification.md)。
 
-应用广场由服务端 Cordis 插件 `kkbot/plugins/kkapps/` 和 WebUI 导航插件 `webui/plugins/kkapps/` 组成。其下的 `authoring` 任务插件按需读取开发参考，并通过 `publish_app` 校验和安装应用包。创建 KKApps 应用默认包含发布，授权模式会弹出确认卡片。Agent 可自主选择内置 `browser-use` 插件注册的 `browser_use` 工具。它在发起任务的 WebUI 右侧任务侧栏为每个应用复用一个标签页，每次重新载入应用并按步骤点击、输入和断言，返回步骤结果、页面脚本和资源错误。授权模式会先申请授权。工具使用当前打开 WebUI 的浏览器和 KKApps 的原有 iframe 沙箱，无需单独安装浏览器。第一版应用包可由任意前端技术生成，运行时只接收 `web-static` 构建产物。应用在独立的浏览器沙箱中打开，无宿主 API、Agent 工具或后端进程权限。
+应用广场由服务端 Cordis 插件 `kkbot/plugins/kkapps/` 和 WebUI 导航插件 `webui/plugins/kkapps/` 组成。其下的 `authoring` 任务插件按需读取开发参考，并通过 `publish_app` 校验和安装应用包。创建 KKApps 应用默认包含发布，授权模式会弹出确认卡片。Agent 可自主选择内置 `browser-use` 插件注册的 `browser_use` 工具，设置 `mode="kkapps"` 验收已发布应用。它在发起任务的 WebUI 右侧任务侧栏为每个应用复用一个标签页，每次重新载入应用并按步骤点击、输入和断言，返回步骤结果、页面脚本和资源错误。授权模式会先申请授权。工具使用当前打开 WebUI 的浏览器和 KKApps 的原有 iframe 沙箱，无需单独安装浏览器。第一版应用包可由任意前端技术生成，运行时只接收 `web-static` 构建产物。应用在独立的浏览器沙箱中打开，无宿主 API、Agent 工具或后端进程权限。
 
 ### Skills
 
@@ -206,3 +230,23 @@ Agent 在缺少完成任务所必需的信息时可调用 `ask_user` 工具。�
 ### Workbench 任务看板
 
 在对话右上角打开 Workbench，选择「任务看板」。看板按日期记录任务、负责人、优先级、状态、当日进展及每日总结；进入新的一天时，最近一天尚未完成的任务会自动带入，进展和总结重新填写。修改自动保存到 `~/.kkbot/workspace/workbench/task-board.json`，多页面同时编辑时会检测版本冲突，避免覆盖其他页面的修改。
+
+### 创作中心
+
+从主页面左侧进入「创作中心」，选择音乐、图片、专利或自由创作模板。项目提供分节笔记与自由绘图画板，文字和笔迹自动保存。右侧 kkbot Agent 每轮自动读取项目笔记和最新草图，通过完整 KKBot 主聊天执行，沿用当前模型、任务模式、工具授权和追问。支持视觉输入的模型可直接看到草图。回复可以手动加入当前笔记，生成的文件可以直接下载。制作图片、音频或其他成品所需的工具由所选模型和本机环境决定。
+
+各项目使用独立对话。正文和笔迹保存在 KKBot 数据目录的 `creation/`，默认是 `~/.kkbot/data/creation/`。Agent 将文件写到项目在工作区的 `creation/<项目 ID>/` 目录。现有专利写作台草稿可按需复制到新建的专利项目。
+
+### 在其他应用中调用 Agent
+
+Python 宿主可通过 `open_sdk()` 调用 Agent；独立服务通过 `kkbot agent-serve` 提供 HTTP 和 WebSocket。调用示例、服务令牌和按任务配置的工具权限见 [Agent 对外接入设计](docs/agent-access.md)。
+
+### 本地浏览器
+
+Agent 工具 `browser_use` 通过参数选择目标。应用预览使用 `mode=kkapps` 和原有的 `app_id`、`steps`，本地操作使用 `mode=local` 和 `operation`，例如 `{"mode":"local","operation":{"action":"open","url":"https://example.org"}}`。本地模式通过 Playwright MCP 连接运行 KKBot 的电脑上的 Chrome 或 Edge。使用 Node.js 20 或以上版本，并安装固定版本的服务端：
+
+```sh
+npm install --prefix ~/.kkbot/tools/playwright --ignore-scripts @playwright/mcp@0.0.87
+```
+
+在日常使用的浏览器配置中安装 [Playwright 官方扩展](https://github.com/microsoft/playwright-mcp#browser-extension)。重启 KKBot 后，可以说「在本地浏览器新开一个标签页，打开 https://example.org 并告诉我页面标题」。首次连接时按浏览器提示选择标签页。同一任务内可以列出会话标签、切换、打开网址、查看页面、点击、输入和按键。任务结束时断开连接。远程部署时，工具连接的是运行工具进程的机器。

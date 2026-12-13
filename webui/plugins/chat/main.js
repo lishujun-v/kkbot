@@ -6,6 +6,7 @@ import {commandMatches, setupSlashCommands, slashCommand} from './slash-commands
 import {MAX_FILE_REFERENCES, referenceList} from './file-references.js';
 import {eventTime, runTiming, processTiming, formatDuration, terminalEvents} from './timing.js';
 const MODEL_RETRY_STATUS = '模型请求失败，正在重试…';
+const MODEL_WAIT_STATUS = '正在等待模型响应…';
 
 export function buildTimeline(events) {
   const items=[], calls=new Map();
@@ -153,15 +154,16 @@ export function formatTurnUsage(events) {
       reported[index]++;
     }
   }
-  const format=(formatCount,index)=>reported[index]
-    ? formatCount(counts[index])+(reported[index]<calls ? '*' : '')
-    : formatCount(null);
-  const [input,output,total]=counts.map((_,index)=>format(compactTokens,index));
-  const [exactInput,exactOutput,exactTotal]=counts.map((_,index)=>format(exactTokens,index));
+  const metrics=[['↓','输入'],['↑','输出'],['Σ','总计']].flatMap(([symbol,label],index)=>{
+    if(!reported[index])return [];
+    const partial=reported[index]<calls ? '*' : '';
+    return [{text:`${symbol} ${compactTokens(counts[index])}${partial}`,detail:`${label} ${exactTokens(counts[index])}${partial}`}];
+  });
+  if(!metrics.length)return null;
   const detail=reported.some(count=>count>0 && count<calls) ? ' * 表示该项只累计了已有计数。' : '';
   return {
-    text: `↓ ${input} • ↑ ${output} • Σ ${total}`,
-    detail: `本轮累计用量（token）：输入 ${exactInput}，输出 ${exactOutput}，总计 ${exactTotal}。${detail}`,
+    text: metrics.map(metric=>metric.text).join(' • '),
+    detail: `本轮累计用量（token）：${metrics.map(metric=>metric.detail).join('，')}。${detail}`,
   };
 }
 export function latestModelUsage(session) {
@@ -253,15 +255,15 @@ export function apply(ctx) {
   let compactStatus=false;
   statusRow.append(spinner,status,compactProgress);
   const queue=document.createElement('div'); queue.className='pending-list'; queue.hidden=true; $('composer').before(queue);
-  const composerMeta=document.createElement('div');composerMeta.className='composer-meta';composerMeta.hidden=true;
-  const contextUsage=document.createElement('span');contextUsage.className='context-usage';
+  const composerMeta=document.createElement('div');composerMeta.className='composer-meta';
+  const contextUsage=document.createElement('span');contextUsage.className='context-usage';contextUsage.hidden=true;
   const contextLabel=document.createElement('span');
   contextUsage.append(contextLabel);
-  composerMeta.append(contextUsage);
+  composerMeta.append(statusRow,contextUsage);
   const closeMenus=event=>{history.querySelectorAll('.history-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});};
   document.addEventListener('click',closeMenus);
   const stop=document.createElement('button'); stop.type='button'; stop.className='stop-run'; stop.textContent='停止'; stop.hidden=true; $('send').before(stop);
-  $('composer').before(statusRow,composerMeta);
+  $('composer').before(composerMeta);
   const confirmation=setupConfirmation($('composer'));
   const liveClocks=new WeakMap();
   let durationTimer=null, liveDurations=[];
@@ -300,7 +302,7 @@ export function apply(ctx) {
     stop.disabled=true;
     execution.cancel();
   };
-  ctx.onDispose(()=>{document.removeEventListener('click',closeMenus);toolbar.remove();statusRow.remove();queue.remove();stop.remove();confirmation.dispose();});
+  ctx.onDispose(()=>{document.removeEventListener('click',closeMenus);toolbar.remove();queue.remove();stop.remove();confirmation.dispose();});
   function showError(error){status.textContent=error.message || String(error);}
   let historyTimer=null, disposed=false;
   ctx.onDispose(()=>{disposed=true;clearTimeout(historyTimer);});
@@ -424,7 +426,7 @@ export function apply(ctx) {
     artifacts.update(current);
     planView.update(current);
     const usage=latestModelUsage(current);
-    composerMeta.hidden=!usage;
+    contextUsage.hidden=!usage;
     if(usage){
       const {text,detail,ratio}=formatContextUsage(usage);
       contextLabel.textContent=text;
@@ -443,8 +445,6 @@ export function apply(ctx) {
     const processing=Boolean(activeExecution()) || commandBusy;
     const statusClass=processing ? 'conversation-status is-processing' : 'conversation-status';
     if(statusRow.className!==statusClass)statusRow.className=statusClass;
-    const inlineStatus=!commandBusy && !compactStatus && viewMode==='chat' && current?.runs.length;
-    if(!inlineStatus && statusRow.parentNode!==composerMeta.parentNode)composerMeta.before(statusRow);
     if(viewMode==='trace'){
       trajectory.render(conversation,current,()=>{
         artifacts.close();
@@ -464,7 +464,6 @@ export function apply(ctx) {
       }
     }
     if(messages.parentNode!==conversation)conversation.replaceChildren(messages);
-    if(inlineStatus && statusRow.parentNode!==conversation)conversation.append(statusRow);
     messages.replaceChildren();
     if(!current?.runs.length){clearDurations();messages.innerHTML='<div class="welcome"><h1>Hey，你来啦！</h1><p>今天想一起做点什么？</p></div>';return;}
     for(const run of current.runs){
@@ -556,7 +555,8 @@ export function apply(ctx) {
           reasoning_effort:run.reasoning_effort ?? run.events.find(event=>event.reasoning_effort)?.reasoning_effort,
         });row.append(retry);body.append(row);
       }
-      if(start!==null || body.children.length){
+      const usage=formatTurnUsage(run.events);
+      if(start!==null || response || usage){
         const footer=document.createElement('footer');footer.className='turn-metrics';
         const summary=document.createElement('div');summary.className='turn-summary';
         if(typeof response?.content==='string' && response.content.trim()){
@@ -583,11 +583,12 @@ export function apply(ctx) {
           summary.append(duration);
         }
         if(summary.children.length)footer.append(summary);
-        const tokenUsage=document.createElement('span');tokenUsage.className='turn-token-usage';
-        const {text,detail}=formatTurnUsage(run.events);
-        tokenUsage.textContent=text;tokenUsage.title=detail;
-        footer.append(tokenUsage);
-        body.append(footer);
+        if(usage){
+          const tokenUsage=document.createElement('span');tokenUsage.className='turn-token-usage';
+          tokenUsage.textContent=usage.text;tokenUsage.title=usage.detail;
+          footer.append(tokenUsage);
+        }
+        if(footer.children.length)body.append(footer);
       }
     }
     restoreScrollPosition(conversation,conversationPosition);
@@ -754,14 +755,17 @@ export function apply(ctx) {
     const execution=activeExecution();
     if(execution){execution.pending.push(task);updateQueue();}else runTurn(task);
   }
+  function runOptions(){
+    return {model_id:$('model-select').value||null,workdir:$('workdir').value.trim(),
+      execution_mode:$('execution-mode').value,reasoning_effort:models.reasoningEffort?.(),
+      task_mode:$('task-mode').value};
+  }
+  ctx.provide('chat.runOptions', runOptions);
   $('composer').onsubmit=e=>{
     e.preventDefault();const prompt=promptInput.value.trim();if(commandBusy||uploading)return;
     if(interceptCommand(prompt))return;
     if((!prompt&&!attachments.length&&!references.length)||(activeExecution()?.pending.length ?? 0)>=16)return;
-    const options={model_id:$('model-select').value||null,workdir:$('workdir').value.trim(),
-      execution_mode:$('execution-mode').value,reasoning_effort:models.reasoningEffort?.(),
-      task_mode:$('task-mode').value,
-      file_references:references.length ? [...references] : undefined};
+    const options={...runOptions(), file_references:references.length ? [...references] : undefined};
     if(!attachments.length){submitTask(prompt || '请解释这些引用。',options);return;}
     const selected=[...attachments];uploading=true;$('send').disabled=true;promptInput.disabled=true;fileInput.disabled=true;$('attach-button').disabled=true;previews.inert=referenceDraft.inert=true;status.textContent='正在上传附件…';
     (async()=>{
@@ -939,7 +943,8 @@ export function apply(ctx) {
       }
       if(event.type==='queued')setRunStatus(execution,`排队中，前面还有 ${event.ahead} 个任务`);
       else if(event.type==='started'){run.status='running';setRunStatus(execution,'正在处理任务…');}
-      else if(event.type==='run_settings_changed')setRunStatus(execution,'任务设置已更新');
+      else if(event.node==='llm' && event.status==='running')setRunStatus(execution,MODEL_WAIT_STATUS);
+      else if(event.type==='run_settings_changed' && ![MODEL_WAIT_STATUS,MODEL_RETRY_STATUS].includes(execution.message))setRunStatus(execution,'任务设置已更新');
       else if(event.type==='plan_status')setRunStatus(execution,event.status==='planning'?'正在制定计划…':event.status==='resuming'?'正在恢复计划…':event.status==='replanning'?'正在根据已有成果重新规划…':event.status==='summarizing'?'正在汇总结果…':'正在处理任务…');
       else if(event.type==='model_retry')setRunStatus(execution,MODEL_RETRY_STATUS);
       else if(event.type==='tool_loop_detected')setRunStatus(execution,'检测到工具重复执行，正在处理已有结果…');
@@ -969,7 +974,7 @@ export function apply(ctx) {
         }
         refresh();
       }
-      if(execution.message===MODEL_RETRY_STATUS && ['model_delta','model_usage'].includes(event.type)){
+      if([MODEL_WAIT_STATUS,MODEL_RETRY_STATUS].includes(execution.message) && ['model_delta','model_usage'].includes(event.type)){
         setRunStatus(execution,'正在处理任务…');
       }
       if((event.type==='started' || event.type==='queued') && !chats.some(chat=>chat.id===session.id))refresh();

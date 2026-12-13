@@ -1,3 +1,5 @@
+import {mountAuxiliaryModels} from './auxiliary.js';
+
 export const name = 'settings-models';
 export const inject = ['dom', 'settings.ui'];
 export function apply(ctx) {
@@ -5,12 +7,16 @@ export function apply(ctx) {
   const panel = document.createElement('section');
   panel.className = 'model-settings';
   panel.innerHTML = `
-    <header class="settings-page-head"><h1>模型配置</h1></header>
+    <div class="model-tabs" role="tablist" aria-label="模型类型">
+      <button type="button" id="main-model-tab" role="tab" aria-controls="main-model-panel" aria-selected="true">主模型</button>
+      <button type="button" id="other-model-tab" role="tab" aria-controls="other-model-panel" aria-selected="false" tabindex="-1">其他模型</button>
+    </div>
+    <div id="main-model-panel" role="tabpanel" aria-labelledby="main-model-tab">
     <div class="model-settings-layout">
       <section class="model-provider-pane" aria-labelledby="provider-list-title">
         <div class="settings-list-head">
           <h2 id="provider-list-title">服务商</h2>
-          <button type="button" id="provider-add" class="settings-secondary">新增</button>
+          <button type="button" id="provider-add" class="settings-secondary" aria-haspopup="dialog">新增</button>
         </div>
         <ul id="provider-list" class="model-provider-list"></ul>
         <p id="provider-empty" class="settings-note" hidden>尚未添加服务商</p>
@@ -22,7 +28,7 @@ export function apply(ctx) {
           <label>Base URL<input id="base-url" type="url" required placeholder="https://"></label>
           <label>API Key<input id="api-key" type="password" autocomplete="off" placeholder="请输入 API Key"></label>
           <div class="model-actions">
-            <button class="settings-save">保存</button>
+            <button type="submit" class="settings-save">保存</button>
             <button type="button" id="provider-cancel" class="settings-secondary">取消</button>
             <button type="button" id="provider-delete" class="settings-secondary">删除</button>
           </div>
@@ -55,7 +61,12 @@ export function apply(ctx) {
         <div id="profile-list" class="model-list"></div>
       </section>
     </div>
-    <p id="settings-message" class="model-message" role="status"></p>`;
+      <p id="settings-message" class="model-message" role="status"></p>
+      <dialog id="provider-dialog" aria-labelledby="provider-form-title">
+        <p id="provider-dialog-message" class="model-message" role="status"></p>
+      </dialog>
+    </div>
+    <div id="other-model-panel" role="tabpanel" aria-labelledby="other-model-tab" hidden></div>`;
   let profiles = [], providers = [], activeProfile = '', reasoningEfforts = [];
   let selectedProvider = '', editingProvider = '', editingProfile = '';
   let profileEditorTrigger, providerEditorTrigger;
@@ -76,6 +87,37 @@ export function apply(ctx) {
   const defaults = {openai:'https://api.openai.com/v1', anthropic:'https://api.anthropic.com/v1'};
   async function request(url, options) { const response = await fetch(url, options); const data = await response.json(); if (!response.ok) throw new Error(data.error || '操作失败'); return data; }
   const post = (url, value) => request(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(value)});
+  const mainPanel = panel.querySelector('#main-model-panel');
+  const otherPanel = panel.querySelector('#other-model-panel');
+  const providerDialog = panel.querySelector('#provider-dialog');
+  const providerForm = panel.querySelector('#provider-form');
+  const providerPane = providerForm.parentElement;
+  const providerSubmit = providerForm.querySelector('[type=submit]');
+  const tabs = [...panel.querySelectorAll('[role=tab]')];
+  const refreshAuxiliary = mountAuxiliaryModels(otherPanel, request, post);
+  let loadedAuxiliary = false;
+  function selectTab(index) {
+    tabs.forEach((tab, position) => {
+      tab.setAttribute('aria-selected', String(position === index));
+      tab.tabIndex = position === index ? 0 : -1;
+    });
+    mainPanel.hidden = index !== 0;
+    otherPanel.hidden = index !== 1;
+    if (index === 1 && !loadedAuxiliary) {
+      loadedAuxiliary = true;
+      refreshAuxiliary();
+    }
+  }
+  tabs.forEach((tab, index) => {
+    tab.onclick = () => selectTab(index);
+    tab.onkeydown = event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+      selectTab(next);
+      tabs[next].focus();
+    };
+  });
   function renderModelPicker() {
     const select = $('model-select'), menu = $('model-picker-menu');
     const selected = profiles.find(p => p.id === select.value);
@@ -199,7 +241,7 @@ export function apply(ctx) {
     list.replaceChildren();
     $('provider-empty').hidden = providers.length > 0;
     $('provider-edit').hidden = !selectedProvider;
-    if (!$('provider-form').hidden) syncProviderDelete();
+    if (!providerForm.hidden) syncProviderDelete();
     for (const provider of providers) {
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -235,7 +277,14 @@ export function apply(ctx) {
     $('api-key').required = !provider?.has_api_key;
     $('api-key').placeholder = provider?.has_api_key ? '已保存，留空保留' : '请输入 API Key';
     syncProviderDelete();
-    $('provider-form').hidden = false;
+    if (!provider) {
+      $('provider-dialog-message').textContent = '';
+      providerDialog.prepend(providerForm);
+      providerForm.hidden = false;
+      providerDialog.showModal();
+    } else {
+      providerForm.hidden = false;
+    }
     $('provider-name').focus();
   }
   function syncProviderDelete() {
@@ -259,9 +308,16 @@ export function apply(ctx) {
     $('settings-form').hidden = false;
     $('model').focus();
   }
-  function closeEditors() {
-    $('provider-form').hidden = true;
+  function closeProviderEditor() {
+    providerForm.hidden = true;
     $('api-key').value = '';
+    if (providerDialog.open) {
+      providerDialog.close();
+      providerPane.append(providerForm);
+    }
+  }
+  function closeEditors() {
+    closeProviderEditor();
     $('settings-form').hidden = true;
   }
   function renderProfiles() {
@@ -320,6 +376,8 @@ export function apply(ctx) {
     renderSettings();
   }
   async function refresh() {
+    loadedAuxiliary = !otherPanel.hidden;
+    if (loadedAuxiliary) refreshAuxiliary();
     closeEditors();
     $('settings-message').textContent = '';
     try {
@@ -339,10 +397,21 @@ export function apply(ctx) {
   ctx.onDispose(() => { document.removeEventListener('click', closePicker); document.removeEventListener('keydown', escapePicker); });
   $('provider-add').onclick = () => openProviderEditor(null, $('provider-add'));
   $('provider-edit').onclick = () => openProviderEditor(providers.find(provider => provider.id === selectedProvider), $('provider-edit'));
-  $('provider-cancel').onclick = () => {
-    $('provider-form').hidden = true;
-    $('api-key').value = '';
+  function cancelProviderEditor() {
+    if (providerDialog.open && providerSubmit.disabled) return;
+    closeProviderEditor();
     providerEditorTrigger.focus();
+  }
+  $('provider-cancel').onclick = cancelProviderEditor;
+  providerDialog.oncancel = event => {
+    event.preventDefault();
+    cancelProviderEditor();
+  };
+  providerDialog.onkeydown = event => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelProviderEditor();
   };
   $('profile-add').onclick = () => openProfileEditor(null, $('profile-add'));
   $('profile-cancel').onclick = () => {
@@ -367,19 +436,31 @@ export function apply(ctx) {
     $('api-key').required = !(previous?.has_api_key && previous.provider === $('provider').value);
     $('api-key').placeholder = $('api-key').required ? '请输入 API Key' : '已保存，留空保留';
   };
-  $('provider-form').onsubmit = async event => {
+  providerForm.onsubmit = async event => {
     event.preventDefault();
+    if (providerSubmit.disabled) return;
     const name = $('provider-name').value.trim();
-    await withSettingsFeedback(event.submitter, async () => {
-      await post('/api/providers', {
+    const adding = providerDialog.open;
+    const message = $(adding ? 'provider-dialog-message' : 'settings-message');
+    await withSettingsFeedback(providerSubmit, async () => {
+      const result = await post('/api/providers', {
         id:editingProvider || null, name, provider:$('provider').value,
         base_url:$('base-url').value, api_key:$('api-key').value,
       });
+      if (adding) {
+        providers = result.providers;
+        selectedProvider = name;
+        closeEditors();
+        renderSettings();
+        $('provider-list').querySelector('[aria-pressed="true"]')?.focus();
+        $('settings-message').textContent = '服务商已保存';
+        return '';
+      }
       await reloadSettings($('model-select').value, name);
       closeEditors();
       $('provider-edit').focus();
       return '服务商已保存';
-    });
+    }, adding ? '正在保存…' : '', '', message);
   };
   $('provider-delete').onclick = async event => {
     if (!editingProvider || !confirm('确定删除此服务商？')) return;
@@ -406,13 +487,13 @@ export function apply(ctx) {
       return '模型已保存';
     });
   };
-  async function withSettingsFeedback(button, operation, pending = '', prefix = '') {
-    $('settings-message').textContent = pending;
+  async function withSettingsFeedback(button, operation, pending = '', prefix = '', message = $('settings-message')) {
+    message.textContent = pending;
     if (button) button.disabled = true;
     try {
-      $('settings-message').textContent = await operation();
+      message.textContent = await operation();
     } catch (error) {
-      $('settings-message').textContent = prefix + error.message;
+      message.textContent = prefix + error.message;
     } finally {
       if (button) button.disabled = false;
     }

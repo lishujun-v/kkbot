@@ -1,19 +1,19 @@
 import {answerQuestion, decideApproval} from '../../transport.js';
 
-export function setupConfirmation(composer) {
+export function setupConfirmation(composer, prefix = 'confirmation') {
   const card = document.createElement('form');
   card.className = 'approval-card';
   card.hidden = true;
   card.noValidate = true;
-  card.setAttribute('aria-labelledby', 'confirmation-title');
+  card.setAttribute('aria-labelledby', prefix + '-title');
   card.innerHTML = `
     <div class="confirmation-content">
       <div class="confirmation-heading">
         <span class="confirmation-icon" aria-hidden="true"><svg class="ui-icon"><use></use></svg></span>
-        <h2 id="confirmation-title" tabindex="-1"></h2>
+        <h2 id="${prefix}-title" tabindex="-1"></h2>
       </div>
-      <p id="confirmation-prompt" class="confirmation-prompt"></p>
-      <div class="question-fields" role="group" aria-labelledby="confirmation-prompt"></div>
+      <p id="${prefix}-prompt" class="confirmation-prompt"></p>
+      <div class="question-fields" role="group" aria-labelledby="${prefix}-prompt"></div>
       <div class="confirmation-command" hidden>
         <pre aria-label="工具与调用参数" tabindex="0"><code></code></pre>
         <p class="confirmation-workdir"><span>工作目录</span> <code></code></p>

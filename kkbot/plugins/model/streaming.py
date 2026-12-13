@@ -1,4 +1,5 @@
 """Streaming adapters for OpenAI-compatible and Anthropic SSE responses."""
+import asyncio
 import json
 import logging
 import math
@@ -13,17 +14,45 @@ class UnsupportedStreamOptions(RuntimeError):
     pass
 
 
-def stream_idle_timeout():
-    """Maximum silence between network reads, not a total generation limit."""
-    raw = os.environ.get('KKBOT_MODEL_IDLE_TIMEOUT_SECONDS', '120')
+def _timeout_setting(name, default):
+    raw = os.environ.get(name, str(default))
     try:
         value = float(raw)
         if not math.isfinite(value) or value <= 0:
             raise ValueError
     except ValueError:
-        log.warning('Invalid KKBOT_MODEL_IDLE_TIMEOUT_SECONDS; using 120 seconds')
-        return 120.0
+        log.warning('Invalid %s; using %g seconds', name, default)
+        return default
     return min(value, 3600.0)
+
+
+def stream_idle_timeout():
+    """Maximum silence between network reads, not a total generation limit."""
+    return _timeout_setting('KKBOT_MODEL_IDLE_TIMEOUT_SECONDS', 120)
+
+
+async def stream_with_first_output_timeout(stream, emit):
+    """Bound the wait for actual model output even when a gateway sends keepalives."""
+    timeout = _timeout_setting('KKBOT_MODEL_FIRST_OUTPUT_TIMEOUT_SECONDS', 25)
+    first_output = asyncio.get_running_loop().create_future()
+
+    def delta(kind, text):
+        if not first_output.done() and (kind == 'tool_call' or (isinstance(text, str) and text.strip())):
+            first_output.set_result(None)
+        emit(kind, text)
+
+    task = asyncio.create_task(stream(delta))
+    try:
+        done, _ = await asyncio.wait((task, first_output), timeout=timeout,
+                                     return_when=asyncio.FIRST_COMPLETED)
+        if not done:
+            raise TimeoutError(f'模型在 {timeout:g} 秒内未返回正文、思考内容或工具调用')
+        return await task
+    finally:
+        first_output.cancel()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def _events(url, body, headers):

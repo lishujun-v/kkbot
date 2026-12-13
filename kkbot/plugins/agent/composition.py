@@ -3,6 +3,7 @@ from ..model import ModelPlugin
 from ..kkapps.authoring import AppAuthoringPlugin
 from ..observability.trace import TracePlugin
 from ..scheduler.tool import ScheduleToolPlugin
+from ..evolution.tool import EvolutionToolPlugin
 from .code_workflows import CodeWorkflowsPlugin
 from .context import ContextPlugin
 from .context.memory import MemoryPlugin
@@ -33,7 +34,7 @@ from .tools.workspace import WorkspaceToolPlugin
 DEFAULT_PLUGINS = (
     PromptPlugin, MemoryPlugin, SkillsPlugin, ToolsPlugin, BashToolPlugin,
     AskUserToolPlugin, CreatePlanToolPlugin, WorkspaceFilesPlugin, WorkspaceToolPlugin, WorkspaceSearchPlugin,
-    BrowserToolPlugin, WebSearchPlugin, SubagentPlugin, ScheduleToolPlugin, ToolExecutorPlugin, ContextPlugin,
+    BrowserToolPlugin, WebSearchPlugin, SubagentPlugin, ScheduleToolPlugin, EvolutionToolPlugin, ToolExecutorPlugin, ContextPlugin,
     TaskModesPlugin, CodeWorkflowsPlugin, AppAuthoringPlugin, FlowPlugin, ModelPlugin, RoundOrchestratorPlugin, LoopPlugin, PlannerPlugin,
     PlanExecutorPlugin, StrategyPlugin, OrchestratorPlugin,
 )

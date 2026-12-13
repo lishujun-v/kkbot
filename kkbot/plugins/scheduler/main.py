@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import math
+import os
 import time
 import uuid
 from pathlib import Path
@@ -65,6 +66,8 @@ class Scheduler:
         self.wakeup.set()
 
     async def start(self):
+        if os.environ.get('KKBOT_EVOLUTION_PREVIEW_ROOT'):
+            return
         self.runner = asyncio.create_task(self._run(), name='kkbot-scheduler')
         self.sender = asyncio.create_task(self._drain(), name='kkbot-scheduler-outbox')
 

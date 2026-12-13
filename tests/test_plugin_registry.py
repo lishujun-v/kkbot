@@ -53,7 +53,7 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('tool-catalog', entries)
         instances = load_plugin_registry(REGISTRY)
         self.assertEqual({p.name for p in instances}, {'settings', 'model', 'agent', 'server', 'inspection',
-                                                       'session', 'plugin-manager', 'discussion'})
+                                                       'session', 'plugin-manager', 'discussion', 'agent-sdk', 'agent-server'})
         for name, entry in entries.items():
             self.assertIn('.main:', entry['entry'])
             cls = resolve_plugin(entry['entry'])

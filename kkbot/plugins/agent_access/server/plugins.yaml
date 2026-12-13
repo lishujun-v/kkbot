@@ -1,0 +1,16 @@
+plugins:
+  settings:
+    enabled: true
+    entry: kkbot.plugins.settings.main:SettingsPlugin
+  model:
+    enabled: true
+    entry: kkbot.plugins.model.main:ModelServicePlugin
+  agent:
+    enabled: true
+    entry: kkbot.plugins.agent.main:AgentPlugin
+  agent-sdk:
+    enabled: true
+    entry: kkbot.plugins.agent_access.sdk.main:AgentSDKPlugin
+  agent-server:
+    enabled: true
+    entry: kkbot.plugins.agent_access.server.main:AgentServerPlugin

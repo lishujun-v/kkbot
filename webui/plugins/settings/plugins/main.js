@@ -3,8 +3,7 @@ export const inject = ['dom', 'settings.ui', 'inspection.ui'];
 export function apply(ctx) {
   const $ = ctx.get('dom').byId, escapeHTML = ctx.get('dom').escapeHTML;
   const panel = document.createElement('section');
-  panel.innerHTML = `<header class="settings-page-head"><h1>插件管理</h1><p>查看内置能力，管理已登记的外部插件。</p></header>
-    <div class="settings-list-head"><div><h2>内置插件</h2><p>内核所需的插件由 kkbot 管理。</p></div><button type="button" id="settings-plugin-graph" class="settings-secondary">查看依赖图</button></div><div id="builtin-plugins" class="settings-plugin-list"></div>
+  panel.innerHTML = `<div class="settings-list-head"><div><h2>内置插件</h2><p>内核所需的插件由 kkbot 管理。</p></div><button type="button" id="settings-plugin-graph" class="settings-secondary">查看依赖图</button></div><div id="builtin-plugins" class="settings-plugin-list"></div>
     <div class="settings-list-head"><div><h2>外部插件</h2><p>用 kkbot plugin add 安装后，可在此启用或关闭。</p></div><button type="button" id="settings-plugin-refresh" class="settings-secondary">刷新</button></div><div id="external-plugins" class="settings-plugin-list"></div><p id="plugin-message" class="settings-note" role="status"></p>`;
   async function refresh() {
     try {

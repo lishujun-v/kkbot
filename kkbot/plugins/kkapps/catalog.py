@@ -145,7 +145,7 @@ def read_app(package, dirname):
     except (ValueError, yaml.YAMLError, RecursionError) as error:
         raise ManifestError('app.yaml 必须是有效的 UTF-8 YAML') from error
     required = {'manifest_version', 'id', 'name', 'version', 'runtime', 'web'}
-    data = read_fields(data, required | {'description', 'category', 'icon'}, required, 'app.yaml')
+    data = read_fields(data, required | {'description', 'category', 'icon', 'agent'}, required, 'app.yaml')
     if type(data['manifest_version']) is not int or data['manifest_version'] != 1:
         raise ManifestError('manifest_version 必须为整数 1')
     app_id = read_text(data, 'id', 128)

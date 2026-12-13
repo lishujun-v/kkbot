@@ -17,8 +17,11 @@ class ToolRegistry:
         self._tools = {}
         self._config = config
 
-    def register(self, name, description, parameters, handler, *, parallel_safe=False):
+    def register(self, name, description, parameters, handler, *, parallel_safe=False, capability_names=None):
         """Opt in only when a handler can overlap other parallel-safe calls."""
+        allowed = getattr(self._config, 'allowed_tools', None)
+        if allowed is not None and not set(capability_names or (name,)).intersection(allowed):
+            return lambda: None
         if name in self._tools:
             raise ValueError(f'Duplicate tool: {name}')
         Draft202012Validator.check_schema(parameters)
@@ -33,7 +36,7 @@ class ToolRegistry:
 
     def can_run_in_parallel(self, name):
         tool = self._tools.get(name)
-        return bool(tool and tool[3])
+        return bool(tool and tool[3] and not getattr(self._config, 'execution_checkpoint', None))
 
     async def _authorize(self, name, args):
         config = self._config
@@ -63,6 +66,8 @@ class ToolRegistry:
                 return {'error': f'Invalid tool arguments: {error.message}'}
             if message := await self._authorize(name, args):
                 return {'error': message, 'permission_denied': True}
+            if checkpoint := getattr(self._config, 'execution_checkpoint', None):
+                await checkpoint()
             if timeout is None:
                 result = await handler(**args)
             else:

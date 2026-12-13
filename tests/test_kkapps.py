@@ -148,11 +148,12 @@ def test_storage_is_persistent_and_capability_is_bound_to_app(tmp_path):
     asyncio.run(visit(False))
 
 
-def test_create_app_skill_and_references_load_only_when_called(tmp_path):
-    asyncio.run(check_skill(tmp_path))
+@pytest.mark.parametrize('mode', ['general', 'code'])
+def test_create_app_skill_and_references_load_only_when_called(tmp_path, mode):
+    asyncio.run(check_skill(tmp_path, mode))
 
 
-async def check_skill(tmp_path):
+async def check_skill(tmp_path, mode):
     class Model:
         def __init__(self):
             self.calls = 0
@@ -160,9 +161,9 @@ async def check_skill(tmp_path):
         async def complete(self, messages, tools):
             self.calls += 1
             system = messages[0]['content']
-            assert '覆盖需求与实现' not in system
             assert '## 验证开发产物' not in system
             assert '# 创建 KKApps 应用' not in system
+            assert '# KKApps 按需接入 Agent' not in system
             if self.calls == 1:
                 assert {'list_skills', 'read_skill'} <= {tool['function']['name'] for tool in tools}
                 return tool_call('list_skills', {}, 'catalog')
@@ -170,10 +171,16 @@ async def check_skill(tmp_path):
             if self.calls == 2:
                 definition = next(skill for skill in result['skills'] if skill['name'] == 'create_app')
                 assert 'content' not in definition
+                assert definition['source'] == 'project'
+                assert '无需接入 KKBot Agent' in definition['description']
                 return tool_call('read_skill', {'name': 'create_app'}, 'skill')
             if self.calls == 3:
                 assert '# 创建 KKApps 应用' in result['content']
+                assert '省略 Agent 面板、宿主桥接和相关清单配置' in result['content']
+                assert '创作中心' in result['content']
                 assert '## 验证开发产物' not in result['content']
+                guide = next(tool['function'] for tool in tools if tool['function']['name'] == 'read_app_guide')
+                assert set(guide['parameters']['properties']['topic']['enum']) == {'manifest', 'verification'}
                 return tool_call('read_app_guide', {'topic': 'verification'}, 'guide')
             assert '## 验证开发产物' in result['content']
             assert 'kkbot app validate' in result['content']
@@ -186,8 +193,8 @@ async def check_skill(tmp_path):
         }]}
 
     model = Model()
-    state = await run_agent('创建一个 KKApps 计时器', model, Config(
-        data_dir=tmp_path, workdir=tmp_path, task_mode='code'))
+    state = await run_agent('创建一个 KKApps 写作台', model, Config(
+        data_dir=tmp_path, workdir=tmp_path, task_mode=mode))
     assert state['status'] == 'completed'
     assert model.calls == 4
 
@@ -389,7 +396,7 @@ async def check_browser_tool(tmp_path):
                 timer = gallery.get_by_role('link', name='测试计时器')
                 tooltip = gallery.locator('.kkapps-app-tooltip')
                 await expect(timer).to_be_visible()
-                await expect(timer).to_have_text('')
+                await expect(timer).to_have_text('测试计时器')
                 await expect(tooltip).to_be_hidden()
                 assert await timer.evaluate('''icon => {
                     const bounds = icon.getBoundingClientRect();
@@ -410,7 +417,7 @@ async def check_browser_tool(tmp_path):
                         encoding='utf-8',
                     )
                 await gallery.get_by_role('button', name='刷新').click()
-                await expect(gallery.locator('.kkapps-app-icon')).to_have_count(9)
+                await expect(gallery.locator('.kkapps-app-tile')).to_have_count(9)
                 assert await gallery.locator('.kkapps-grid').evaluate('''grid => {
                     const bounds = grid.getBoundingClientRect();
                     const icons = [...grid.children].map(icon => icon.getBoundingClientRect());
@@ -428,7 +435,7 @@ async def check_browser_tool(tmp_path):
                 await expect(gallery.frame_locator('.kkapps-page iframe').locator('#status')).to_have_text('Saved')
                 await page.emulate_media(reduced_motion='reduce')
                 await approval.click()
-                await expect(page.locator('#conversation')).to_contain_text('verified', timeout=15000)
+                await expect(page.locator('#conversation').get_by_text('verified', exact=True)).to_be_visible(timeout=15000)
                 await expect(app_tab).to_have_count(1)
                 await expect(app_tab).to_have_attribute('id', tab_id)
                 await expect(page.locator('#task-artifacts iframe')).to_have_count(1)
