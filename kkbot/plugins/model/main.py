@@ -13,7 +13,14 @@ class ModelPlugin(NodePlugin):
     provides = (MODEL_NODE,)
     def setup(self, ctx):
         config, model = ctx.get(ENVIRONMENT)
-        ctx.provide(MODEL_NODE, create_nodes(config, model, ctx.get('context.prepare'))['llm'])
+        llm = create_nodes(config, model, ctx.get('context.prepare'))['llm']
+
+        async def request(state):
+            tools = list(state['tools'])
+            await ctx.serial('model.tools', tools)
+            return await llm({**state, 'tools': tools})
+
+        ctx.provide(MODEL_NODE, request)
 
 
 Plugin = ModelPlugin

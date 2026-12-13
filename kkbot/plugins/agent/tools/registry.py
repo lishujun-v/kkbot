@@ -17,7 +17,7 @@ class ToolRegistry:
         self._tools = {}
         self._config = config
 
-    def register(self, name, description, parameters, handler, *, parallel_safe=False, capability_names=None):
+    def register(self, name, description, parameters, handler, *, parallel_safe=False, capability_names=None, available=None):
         """Opt in only when a handler can overlap other parallel-safe calls."""
         allowed = getattr(self._config, 'allowed_tools', None)
         if allowed is not None and not set(capability_names or (name,)).intersection(allowed):
@@ -26,13 +26,17 @@ class ToolRegistry:
             raise ValueError(f'Duplicate tool: {name}')
         Draft202012Validator.check_schema(parameters)
         definition = {'name': name, 'description': description, 'parameters': parameters}
-        self._tools[name] = definition, Draft202012Validator(parameters), handler, parallel_safe
+        self._tools[name] = definition, Draft202012Validator(parameters), handler, parallel_safe, available
 
         return lambda: self._tools.pop(name, None)
 
-    def definitions(self):
+    def available(self, name):
+        tool = self._tools.get(name)
+        return tool is not None and (tool[4] is None or tool[4]())
+
+    def definitions(self, *, include_inactive=False):
         return [{'type': 'function', 'function': definition}
-                for definition, _, _, _ in self._tools.values()]
+                for name, (definition, *_) in self._tools.items() if include_inactive or self.available(name)]
 
     def can_run_in_parallel(self, name):
         tool = self._tools.get(name)
@@ -56,9 +60,9 @@ class ToolRegistry:
         return None
 
     async def invoke(self, name, raw_args, *, timeout=None):
-        if name not in self._tools:
+        if not self.available(name):
             return {'error': f'Unknown tool: {name}'}
-        _, validator, handler, _ = self._tools[name]
+        _, validator, handler, _, _ = self._tools[name]
         try:
             args = json.loads(raw_args)
             error = next(validator.iter_errors(args), None)
@@ -66,6 +70,8 @@ class ToolRegistry:
                 return {'error': f'Invalid tool arguments: {error.message}'}
             if message := await self._authorize(name, args):
                 return {'error': message, 'permission_denied': True}
+            if not self.available(name):
+                return {'error': f'Tool no longer available: {name}'}
             if checkpoint := getattr(self._config, 'execution_checkpoint', None):
                 await checkpoint()
             if timeout is None:
@@ -89,7 +95,7 @@ class ToolRegistry:
 
 def create_nodes(config, registry):
     async def load_tools(_):
-        return Result(set={'tools': registry.definitions()})
+        return Result(set={'tools': registry.definitions(include_inactive=True)})
 
     return {'load_tools': load_tools, 'bash': create_dispatch(config, registry)}
 

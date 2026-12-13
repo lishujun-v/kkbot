@@ -308,7 +308,7 @@ class WebSocketIntegrationTests(unittest.IsolatedAsyncioTestCase):
                                             'request_id': ident, 'settings': settings})
 
                     await ws.send_json({'type': 'run', 'run_id': 'switch', 'session_id': 'chat',
-                                        'prompt': 'Process the task', 'execution_mode': 'safe'})
+                                        'prompt': 'Process the task', 'execution_mode': 'safe', 'task_mode': 'code'})
                     await asyncio.wait_for(first_request.wait(), 2)
                     await update('invalid', model_id='unknown', execution_mode='auto')
                     self.assertEqual((await wait_for_event('run_settings_error'))['request_id'], 'invalid')
@@ -319,13 +319,16 @@ class WebSocketIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(len(seen), 1)
                     release_request.set()
                     request = await wait_for_event('approval_request')
-                    await update('safe', execution_mode='safe')
+                    await update('bad-mode', task_mode='invalid', execution_mode='auto')
+                    self.assertEqual((await wait_for_event('run_settings_error'))['request_id'], 'bad-mode')
+                    await update('safe', execution_mode='safe', task_mode='research')
                     await wait_for_event('run_settings_changed')
                     resolved = await wait_for_event('approval_resolved')
                     self.assertEqual(resolved['request_id'], request['request_id'])
                     self.assertFalse(resolved['approved'])
                     self.assertEqual((await wait_for_event('response'))['content'], 'Continued with the new selection')
                 session = await (await client.get('/api/sessions/chat')).json()
+                self.assertEqual(session['runs'][0]['task_mode'], 'research')
                 self.assertEqual([event['request_id'] for event in session['runs'][0]['events']
                                   if event.get('type') == 'run_settings_changed'], ['model', 'safe'])
             self.assertFalse((paths.workspace / 'should-not-run.txt').exists())
@@ -333,6 +336,10 @@ class WebSocketIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual([(model, budget) for model, budget, _ in seen], [('original', 1000), ('next', 2000)])
         self.assertIn('当前 工具执行模式：安全', seen[-1][2][0]['content'])
+        self.assertIn('本次任务使用代码模式', seen[0][2][0]['content'])
+        self.assertIn('本次任务使用调研模式', seen[-1][2][0]['content'])
+        self.assertNotIn('代码工作流索引', seen[-1][2][0]['content'])
+        self.assertNotIn('本次任务使用代码模式', seen[-1][2][0]['content'])
         self.assertEqual(seen[-1][2][-1]['tool_call_id'], 'command')
         self.assertIn('未授权', seen[-1][2][-1]['content'])
 

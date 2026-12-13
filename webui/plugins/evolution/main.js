@@ -119,7 +119,7 @@ export function apply(ctx) {
   const dialog = element('dialog', 'evolution-dialog');
   panel.append(header, notice, layout, dialog);
 
-  let board, record, selected, version, tab, attemptId, dragging, busy, timer, indicators;
+  let board, record, selected, version, tab, attemptId, dragging, busy, timer;
   let visible = false, compactDetail = false, requestIndex = 0, queueKey, detailKey;
   const events = new Map();
   const picked = new Set();
@@ -673,21 +673,6 @@ export function apply(ctx) {
     }
   }
 
-  async function updateIndicator() {
-    if (visible) return;
-    try {
-      const data = await request('/indicator');
-      nav.badge('evolution', data.attention);
-      if (data.preview && !document.querySelector('.evolution-trial-label')) {
-        const response = await fetch('/api/evolution-preview');
-        if (!response.ok) return;
-        const {label} = await response.json();
-        document.title = 'KKBot 试用 · ' + label;
-        document.querySelector('.rail-footer').prepend(element('span', 'evolution-trial-label', '试用 ' + label.split(' · ')[0]));
-      }
-    } catch { /* Keep navigation usable while the backend is reconnecting. */ }
-  }
-
   function routeChanged() {
     if (!visible) return;
     const [id, number] = locationSelection();
@@ -703,12 +688,7 @@ export function apply(ctx) {
       refresh();
     }
   }
-  const stylesheet = element('link');
-  stylesheet.rel = 'stylesheet';
-  stylesheet.href = '/plugins/evolution/style.css';
-  document.head.append(stylesheet);
-  ctx.onDispose(() => stylesheet.remove());
-  ctx.onDispose(nav.register({id: 'evolution', label: '自我进化', icon: 'refresh-cw', order: 25, panel,
+  ctx.onDispose(nav.register({id: 'evolution', panel,
     enter() {
       visible = true;
       routeChanged();
@@ -722,11 +702,8 @@ export function apply(ctx) {
     },
   }));
   window.addEventListener('hashchange', routeChanged);
-  updateIndicator();
-  indicators = setInterval(updateIndicator, 7000);
   ctx.onDispose(() => {
     window.removeEventListener('hashchange', routeChanged);
     clearInterval(timer);
-    clearInterval(indicators);
   });
 }

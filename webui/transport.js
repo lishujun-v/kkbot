@@ -124,6 +124,7 @@ function follow(run) {
     sendControl('cancel', run.id);
   };
   stop.runId = run.id;
+  stop.pendingSettings = () => run.settings?.values;
   return stop;
 }
 

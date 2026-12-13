@@ -35,7 +35,7 @@ export function apply(ctx) {
   }
   ctx.provide('sessions', {
     list: query => request('?q=' + encodeURIComponent(query || '')).then(data => data.sessions),
-    get: id => request('/' + encodeURIComponent(id)),
+    get: id => request('/' + encodeURIComponent(id) + '?view=chat'),
     rename: (id, title) => request('/' + encodeURIComponent(id), {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title})}),
     delete: id => request('/' + encodeURIComponent(id), {method:'DELETE'}),
     create: project_id => request('', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({project_id})}),

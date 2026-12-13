@@ -1,18 +1,30 @@
-import {resumeRun, startRun} from '../../transport.js';
+import {createControls} from './composer.js';
+import {parseSuggestion} from './changes.js';
+import {resumeRun, startRun, updateRunSettings} from '../../transport.js';
 import {setupConfirmation} from '../chat/confirmation.js';
 import {button, element, icon} from './ui.js';
 
 const terminal = ['response', 'error', 'cancelled', 'interrupted'];
 
-export function createAgent({project, template, prepare, insert, renderer, runOptions, previewService, signal}) {
+export function createAgent({project, template, prepare, insert, changes, renderer, runOptions, previewService, signal}) {
   const pane = element('aside', 'creation-agent');
   pane.id = 'creation-agent-' + project.id;
-  pane.setAttribute('aria-label', '项目 Agent');
+  pane.setAttribute('aria-label', 'KKBot 项目对话');
   const header = element('header', 'creation-agent-header');
-  const identity = element('div');
-  identity.append(element('h2', '', 'kkbot Agent'), element('p', '', '自动附带当前项目的笔记和草图'));
-  const close = button('收起', 'rail-page-action');
-  header.append(identity, close);
+  const close = button('', 'creation-icon', 'panel-left');
+  close.setAttribute('aria-label', '收起对话');
+  const context = element('details', 'creation-context');
+  const summary = element('summary');
+  summary.append(icon('layers'), '已关联当前项目', icon('chevron-down'));
+  const info = element('p');
+  context.ontoggle = () => {
+    info.textContent = project.title + ' · ' + template.label + '模板';
+  };
+  context.append(summary, info, element('small', '', '工作目录 · creation/' + project.id),
+    element('small', '', '发送时同步项目笔记、草图和所选附件'));
+  close.title = '收起对话';
+  close.setAttribute('aria-controls', pane.id);
+  header.append(close, context);
   const previewBody = element('div', 'creation-preview');
   previewBody.hidden = true;
   const thread = element('div', 'creation-thread');
@@ -33,12 +45,25 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
   prompt.maxLength = 4000;
   prompt.placeholder = '聊聊灵感，或请 kkbot 把素材整理成初稿…';
   prompt.setAttribute('aria-label', '发给 kkbot 的问题');
-  const controls = element('div', 'creation-agent-controls');
-  const stop = button('停止', 'rail-page-action', 'square');
-  const send = button('发送', 'rail-page-action creation-primary', 'arrow-up');
-  send.type = 'submit';
-  controls.append(stop, send);
-  form.append(status, prompt, controls);
+  let confirmed = {};
+  const composer = createControls(runOptions, signal, changes => {
+    if (!cancel) return;
+    if (updateRunSettings(cancel.runId, changes)) {
+      status.textContent = '正在更新任务设置…';
+    } else {
+      composer.sync(confirmed);
+      status.textContent = '任务正在停止，设置未更新';
+    }
+  });
+
+  function readSettings(event) {
+    if (!['started', 'queued', 'run_settings_changed'].includes(event.type)) return;
+    for (const key of ['task_mode', 'execution_mode', 'model_id']) {
+      if (Object.hasOwn(event, key)) confirmed[key] = event[key];
+    }
+  }
+  const {controls, files, drafts, stop, send} = composer;
+  form.append(status, drafts, prompt, files, controls);
   pane.append(header, previewBody, thread, form);
 
   const confirmation = setupConfirmation(form, 'creation-confirm-' + project.id);
@@ -55,6 +80,9 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
   function update() {
     send.disabled = loading || preparing || Boolean(cancel);
     stop.hidden = !cancel;
+    send.hidden = Boolean(cancel);
+    drafts.inert = controls.inert = preparing || loading;
+    files.disabled = preparing;
   }
 
   function scroll() { thread.scrollTop = thread.scrollHeight; }
@@ -64,7 +92,9 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
     const turn = element('article', 'creation-turn');
     const answer = element('div', 'creation-answer');
     const files = element('div', 'creation-files');
-    turn.append(element('p', 'creation-question', question), answer, files);
+    const display = question.replace(/\n\n附件文件路径：\n((?:- [^\n]+\n?)+)$/, (_, paths) =>
+      '\n' + paths.trim().split('\n').map(path => '📎 ' + path.split('/').at(-1)).join('\n'));
+    turn.append(element('p', 'creation-question', display), answer, files);
     thread.append(turn);
     let text = '';
     let records = [];
@@ -92,8 +122,11 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
         renderFiles();
       } else if (event.type === 'response') {
         runId ||= event.run_id;
-        answer.innerHTML = renderer.render(event.content);
-        if (event.content?.trim()) {
+        const proposal = parseSuggestion(event.content, template);
+        answer.innerHTML = renderer.render(proposal ? proposal.summary : event.content);
+        if (proposal) {
+          answer.append(changes.card(proposal));
+        } else if (event.content?.trim()) {
           const add = button('加入笔记', 'rail-page-action', 'plus');
           add.onclick = () => insert(event.content);
           answer.append(add);
@@ -110,6 +143,12 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
     function onEvent(event) {
       if (disposed) return;
       renderEvent(event);
+      readSettings(event);
+      if (['queued', 'started', 'run_settings_changed', 'run_settings_error'].includes(event.type)) {
+        composer.sync({...confirmed, ...cancel?.pendingSettings()});
+      }
+      if (event.type === 'run_settings_changed' && !cancel?.pendingSettings()) status.textContent = '任务设置已更新';
+      if (event.type === 'run_settings_error') status.textContent = event.message || '任务设置更新失败';
       if (event.type === 'started') status.textContent = '正在生成…';
       if (event.type === 'queued') status.textContent = '正在排队…';
       if (event.node === 'llm' && event.status === 'running') status.textContent = '正在等待模型响应…';
@@ -142,7 +181,7 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
 
   async function restore() {
     try {
-      const response = await fetch('/api/sessions/' + project.session_id, {signal});
+      const response = await fetch('/api/sessions/' + project.session_id + '?view=chat', {signal});
       if (response.status === 404) return;
       if (!response.ok) throw new Error('读取项目对话失败。');
       const {runs} = await response.json();
@@ -151,6 +190,9 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
         const turn = addTurn(run.prompt, run.id);
         for (const event of run.events) turn.renderEvent(event);
         if (run.live) {
+          confirmed = {task_mode: run.task_mode, model_id: run.model_id};
+          for (const event of run.events) readSettings(event);
+          composer.sync(confirmed);
           cancel = resumeRun(project.session_id, run.id, run.events.at(-1)?.event_seq || 0, turn.onEvent);
           status.textContent = '正在恢复对话…';
           syncConfirmation();
@@ -183,19 +225,21 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
   stop.onclick = () => cancel?.();
   form.onsubmit = async event => {
     event.preventDefault();
-    const question = prompt.value.trim();
-    if (!question || send.disabled) return;
+    const message = prompt.value.trim();
+    if ((!message && !composer.attachments.length) || send.disabled) return;
     preparing = true;
     prompt.readOnly = true;
     status.textContent = '正在准备项目资料…';
     update();
     try {
+      const {question, options} = await composer.compose(message);
       const creation = await prepare();
       if (disposed) return;
       const turn = addTurn(question);
       turn.answer.textContent = '正在等待回复…';
-      const options = runOptions();
+      confirmed = {...options};
       cancel = startRun(question, [], turn.onEvent, project.session_id, {...options, workdir: '', creation});
+      composer.clear();
       prompt.value = '';
       scroll();
     } catch (error) {
@@ -213,5 +257,5 @@ export function createAgent({project, template, prepare, insert, renderer, runOp
   }, {once: true});
   update();
   restore();
-  return {pane, close, syncConfirmation, focus: () => { syncConfirmation(); if (!waiting.size) prompt.focus(); }};
+  return {pane, close, syncConfirmation, focus: () => { syncConfirmation(); scroll(); if (!waiting.size) prompt.focus(); }};
 }

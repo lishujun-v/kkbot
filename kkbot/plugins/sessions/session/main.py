@@ -1,4 +1,5 @@
 """Persistent conversation and per-run event storage."""
+import asyncio
 import json
 import sqlite3
 import uuid
@@ -7,6 +8,8 @@ from pathlib import Path
 
 from ...agent.context import estimate_tokens
 from ...base import Plugin
+from .display import load_display
+from .blocks import archive_batch, install, read_events
 from .file_references import with_file_references
 from .plan_progress import is_plan_continuation, restore_plan
 
@@ -19,6 +22,7 @@ class SessionStore:
     def __init__(self, workspace):
         path = Path(workspace) / 'sessions' / 'conversations.sqlite3'
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.path = path.resolve()
         self.db = sqlite3.connect(path)
         path.chmod(0o600)
         self.db.executescript('''
@@ -47,6 +51,7 @@ class SessionStore:
         if 'task_mode' not in run_columns:
             self.db.execute("ALTER TABLE runs ADD COLUMN task_mode TEXT NOT NULL DEFAULT 'general'")
         self.db.execute('CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL)')
+        install(self.db)
         self.db.execute('PRAGMA foreign_keys=ON')
         # A process restart cannot resume tasks from the previous process.
         self.db.execute("UPDATE runs SET status='interrupted', ended=? WHERE status IN ('queued','running')", (now(),))
@@ -110,13 +115,24 @@ class SessionStore:
         return dict(zip(('id', 'title', 'updated', 'project_id'), row))
 
     def get(self, session_id):
+        result = self._session_runs(session_id)
+        for run in result['runs']:
+            run['events'] = list(self.events_after(run['id']))
+        return result
+
+    async def display(self, session_id):
+        # Capture run state and the log boundary together before yielding to writers.
+        result = self._session_runs(session_id)
+        through = self.db.execute('SELECT coalesce(max(seq),0) FROM events').fetchone()[0]
+        return await asyncio.to_thread(load_display, self.path, result, through)
+
+    def _session_runs(self, session_id):
         result = self.metadata(session_id)
         result['context_estimate'] = self.context_estimate(session_id)
         result['runs'] = []
         for run in self.db.execute('SELECT id,prompt,model_id,workdir,status,started,ended,agent_mode,task_mode,file_references FROM runs WHERE session_id=? ORDER BY rowid', (session_id,)):
             item = dict(zip(('id','prompt','model_id','workdir','status','started','ended','agent_mode','task_mode'), run))
             item['file_references'] = json.loads(run[-1])
-            item['events'] = list(self.events_after(run[0]))
             result['runs'].append(item)
         return result
 
@@ -127,10 +143,12 @@ class SessionStore:
             raise KeyError('任务记录不存在')
         return row[0]
 
+    def archive_batch(self):
+        return archive_batch(self.path)
+
     def events_after(self, run_id, cursor=0):
-        for seq, timestamp, data in self.db.execute(
-                'SELECT seq,timestamp,data FROM events WHERE run_id=? AND seq>? ORDER BY seq', (run_id, cursor)):
-            yield {**json.loads(data), 'timestamp': timestamp, 'event_seq': seq}
+        for seq, timestamp, event in read_events(self.db, run_id, cursor):
+            yield {**event, 'timestamp': timestamp, 'event_seq': seq}
 
     def start(self, session_id, run_id, prompt, model_id, workdir, agent_mode='react', *, file_references=(), task_mode='general'):
         stamp = now()
@@ -157,8 +175,7 @@ class SessionStore:
         for previous_id, prompt, status, workdir, file_references in previous_runs:
             if status not in ('failed', 'cancelled', 'interrupted'):
                 break
-            events = (json.loads(data) for (data,) in self.db.execute(
-                'SELECT data FROM events WHERE run_id=? ORDER BY seq', (previous_id,)))
+            events = (event for _, _, event in read_events(self.db, previous_id))
             references = json.loads(file_references)
             resume = restore_plan(events, with_file_references(prompt, references))
             if resume:
@@ -258,37 +275,41 @@ class SessionStore:
             (session_id, cutoff + 1, through_run)).fetchall()
         if limit is not None:
             runs = runs[-(limit // 2):]
-        for previous_id, prompt, status, references in runs:
-            events = [json.loads(data) for (data,) in self.db.execute(
-                'SELECT data FROM events WHERE run_id=? ORDER BY seq', (previous_id,))]
-            checkpoint = None
+        # A round checkpoint already contains the preceding conversation. Walk
+        # backwards and stop there instead of rebuilding every superseded snapshot.
+        tail = []
+        for previous_id, prompt, status, references in reversed(runs):
+            checkpoint = compacted = response = None
             checkpoint_iteration = 0
-            for event in events:
-                if (event.get('type') == 'round_checkpoint' and not event.get('step_id')
-                        and isinstance(event.get('messages'), list)):
+            fragments = []
+            for _, _, event in read_events(self.db, previous_id, reverse=True):
+                kind = event.get('type')
+                if kind == 'round_checkpoint' and not event.get('step_id') and isinstance(event.get('messages'), list):
                     checkpoint = event['messages']
                     checkpoint_iteration = event.get('iteration', 0)
-                elif (status == 'completed' and checkpoint is None and event.get('type') == 'context_compacted'
-                      and isinstance(event.get('history'), list)):
-                    history = list(event['history'])
-            if checkpoint is not None:
-                history = list(checkpoint)
-            else:
-                history.append({'role': 'user', 'content': with_file_references(prompt, json.loads(references))})
-            response = next((e.get('content') for e in reversed(events)
-                             if e.get('type') == 'response' and isinstance(e.get('content'), str)), None)
-            if response is not None:
-                history.append({'role': 'assistant', 'content': response})
-            else:
-                # Preserve content already streamed in the unfinished model round.
-                partial = ''.join(e.get('content', '') for e in events
-                                  if e.get('type') == 'model_delta' and e.get('kind') == 'content'
-                                  and isinstance(e.get('content'), str)
-                                  and isinstance(e.get('iteration'), int)
-                                  and e['iteration'] > checkpoint_iteration)
+                    break
+                if (status == 'completed' and compacted is None and kind == 'context_compacted'
+                        and isinstance(event.get('history'), list)):
+                    compacted = event['history']
+                if kind == 'response' and response is None and isinstance(event.get('content'), str):
+                    response = event['content']
+                if (response is None and kind == 'model_delta' and event.get('kind') == 'content'
+                        and isinstance(event.get('content'), str) and isinstance(event.get('iteration'), int)):
+                    fragments.append((event['iteration'], event['content']))
+            if response is None:
+                partial = ''.join(text for iteration, text in reversed(fragments) if iteration > checkpoint_iteration)
                 reason = '任务已中断，以下内容可能不完整。' if status == 'interrupted' else (
                     '任务已由用户停止，以下内容可能不完整。' if status == 'cancelled' else '任务执行失败，以下内容可能不完整。')
-                history.append({'role': 'assistant', 'content': reason + ('\n' + partial if partial else '')})
+                response = reason + ('\n' + partial if partial else '')
+            tail.append({'role': 'assistant', 'content': response})
+            if checkpoint is not None:
+                history = checkpoint
+                break
+            tail.append({'role': 'user', 'content': with_file_references(prompt, json.loads(references))})
+            if compacted is not None:
+                history = compacted
+                break
+        history.extend(reversed(tail))
         return history
 
     def event(self, run_id, event):
@@ -301,6 +322,9 @@ class SessionStore:
         with self.db:
             seq = self.db.execute('INSERT INTO events(run_id,timestamp,data) VALUES (?,?,?)',
                                   (run_id, stamp, json.dumps(event, ensure_ascii=False))).lastrowid
+            if event.get('type') == 'run_settings_changed' and 'task_mode' in event:
+                self.db.execute('UPDATE runs SET task_mode=?,model_id=? WHERE id=?',
+                                (event['task_mode'], event['model_id'], run_id))
             if state:
                 self.db.execute('UPDATE runs SET status=?,ended=? WHERE id=?', (state, stamp if state != 'running' else None, run_id))
             self.db.execute('UPDATE sessions SET updated=? WHERE id=(SELECT session_id FROM runs WHERE id=?)', (stamp, run_id))

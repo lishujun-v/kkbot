@@ -1,9 +1,11 @@
 """Register Skill discovery and progressive reads in the task runtime."""
 import asyncio
+from dataclasses import replace
 
 from .....contracts import Result
 from ....base import BuiltinPlugin, ScaffoldPlugin
 from ...environment import ENVIRONMENT
+from ...task_modes import current_task_mode
 from .nodes import MODE_LABELS, skill_catalog
 
 SKILLS_NODE = 'node.skills'
@@ -17,25 +19,26 @@ class SkillsPlugin(BuiltinPlugin):
     def setup(self, ctx):
         config, _ = ctx.get(ENVIRONMENT)
         registry = ctx.get('tool.registry')
-        catalog = None
+        catalogs = {}
         catalog_lock = asyncio.Lock()
 
-        async def current_catalog():
-            nonlocal catalog
+        async def current_catalog(mode):
             async with catalog_lock:
-                if catalog is None:
+                if mode not in catalogs:
                     sources = await ctx.serial('skills.sources')
                     contributed = {name: path for source in sources for name, path in source.items()}
-                    catalog = await asyncio.to_thread(skill_catalog, config, contributed)
-                return catalog
+                    catalogs[mode] = await asyncio.to_thread(skill_catalog, replace(config, task_mode=mode), contributed)
+                return catalogs[mode]
 
         async def list_skills():
-            available = await current_catalog()
-            return {'mode': config.task_mode, 'label': MODE_LABELS[config.task_mode],
+            mode = current_task_mode(config)
+            available = await current_catalog(mode)
+            return {'mode': mode, 'label': MODE_LABELS[mode],
                     'skills': [skill.definition() for skill in available.values()]}
 
         async def read_skill(name):
-            available = await current_catalog()
+            mode = current_task_mode(config)
+            available = await current_catalog(mode)
             skill = available.get(name)
             if skill is None:
                 return {'error': 'Skill is not available in the current task mode'}

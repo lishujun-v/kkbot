@@ -25,6 +25,7 @@ def server(tmp_path, model):
 
 
 def test_project_revision_context_and_full_agent(tmp_path):
+    model_context = []
     class Model:
         async def stream(self, messages, tools, emit):
             assert 'Private global prompt' in messages[0]['content']
@@ -34,6 +35,7 @@ def test_project_revision_context_and_full_agent(tmp_path):
             assert '可折叠铰链' in messages[-1]['content']
             assert '"笔划数":1' in messages[-1]['content']
             assert 'creation-sketch.png' in messages[-1]['content']
+            model_context.append(messages[-1]['content'])
             return {'role': 'assistant', 'tool_calls': [{'id': 'q', 'type': 'function',
                     'function': {'name': 'ask_user', 'arguments': '{"type":"text","question":"哪个章节？"}'}}]}
 
@@ -94,6 +96,10 @@ def test_project_revision_context_and_full_agent(tmp_path):
             assert 'agent-sdk.js' not in await entry.text()
             assert (await client.post('/api/kkapps/local.legacy/agent', json={})).status in (404, 405)
 
+        snapshot = paths.workspace / 'creation' / project['id'] / f".kkbot-sketch-{updated['revision']}.json"
+        assert snapshot.name in model_context[0]
+        assert json.loads(snapshot.read_text())['strokes'] == payload['strokes']
+
     asyncio.run(check())
 
 
@@ -104,12 +110,32 @@ def test_browser_creation_flow(tmp_path):
 
     class Model:
         async def stream(self, messages, tools, emit):
+            if messages[-1]['role'] == 'tool':
+                assert json.loads(messages[-1]['content'])['mode'] == 'code'
+                assert '本次任务使用代码模式' in messages[0]['content']
+                assert '当前 工具执行模式：自动' in messages[0]['content']
+                assert 'load_playbook' in {tool['function']['name'] for tool in tools}
+                if messages[-1]['tool_call_id'] == 'first':
+                    return self.list_skills('second')
+                return {'role': 'assistant', 'content': '热切换完成'}
+            if messages[-1]['content'].startswith('测试切换'):
+                assert 'load_playbook' not in {tool['function']['name'] for tool in tools}
+                return self.list_skills('first')
             assert '刚写下的视觉构想' in messages[-1]['content']
             assert 'creation-sketch.png' in messages[-1]['content']
+            assert 'reference.txt' in messages[-1]['content']
+            if '改写章节' in messages[-1]['content']:
+                revision = messages[-1]['content'].split('{"修订号":')[-1].split(',')[0]
+                proposal = {'revision': int(revision), 'sections': {'画面构想': '新的视觉方案'}}
+                return {'role': 'assistant', 'content': '建议\n```kkbot-edit\n' + json.dumps(proposal) + '\n```'}
             directory, = (self.workspace / 'creation').iterdir()
             (directory / '海报草案.txt').write_text('视觉建议', encoding='utf-8')
             emit('content', '视觉建议')
             return {'role': 'assistant', 'content': '视觉建议'}
+
+        def list_skills(self, key):
+            return {'role': 'assistant', 'tool_calls': [{'id': key, 'type': 'function',
+                    'function': {'name': 'list_skills', 'arguments': '{}'}}]}
 
     async def check():
         model = Model()
@@ -119,6 +145,9 @@ def test_browser_creation_flow(tmp_path):
             browser = await playwright.chromium.launch(channel=os.environ.get('KKBOT_BROWSER_CHANNEL') or None)
             try:
                 page = await browser.new_page(viewport={'width': 1280, 'height': 850}, color_scheme='light')
+                page.set_default_timeout(6500)
+                errors = []
+                page.on('pageerror', lambda error: errors.append(error))
                 await page.goto(str(client.make_url('/')))
                 await page.get_by_role('link', name='创作中心').click()
                 await page.get_by_role('button', name='新建项目', exact=True).click()
@@ -128,7 +157,7 @@ def test_browser_creation_flow(tmp_path):
                 await page.emulate_media(color_scheme='dark')
                 await page.locator('html[data-theme=dark]').wait_for(state='attached')
                 assert await name.evaluate(palette) == ['rgb(238, 238, 238)', 'rgb(36, 36, 36)']
-                await page.get_by_text('图片', exact=True).click()
+                await page.locator('.creation-dialog').get_by_text('图片', exact=True).click()
                 await name.fill('海报')
                 await page.get_by_role('button', name='创建项目').click()
                 note = page.get_by_label('画面构想')
@@ -141,6 +170,12 @@ def test_browser_creation_flow(tmp_path):
                 await page.mouse.down()
                 await page.mouse.move(box['x'] + 80, box['y'] + 75, steps=5)
                 await page.mouse.up()
+                assert not await page.locator('.creation-agent').is_visible()
+                await page.get_by_role('button', name='打开 KKBot').click()
+                await page.get_by_label('工具授权', exact=True).select_option('auto')
+                await page.get_by_label('工作模式', exact=True).select_option('general')
+                await page.locator('.creation-agent input[type=file]').set_input_files(
+                    {'name': 'reference.txt', 'mimeType': 'text/plain', 'buffer': b'example'})
                 await page.get_by_label('发给 kkbot 的问题').fill('帮我完善')
                 await page.get_by_role('button', name='发送', exact=True).click()
                 await page.get_by_role('button', name='加入笔记').click()
@@ -149,6 +184,7 @@ def test_browser_creation_flow(tmp_path):
                 assert (await download.value).suggested_filename == '海报草案.txt'
                 await page.get_by_text('已保存', exact=True).wait_for()
                 await page.reload()
+                await page.get_by_role('button', name='打开 KKBot').click()
                 await page.get_by_role('button', name='加入笔记').wait_for()
                 assert '视觉建议' in await page.get_by_label('画面构想').input_value()
                 assert await canvas.evaluate('''canvas => {
@@ -162,11 +198,49 @@ def test_browser_creation_flow(tmp_path):
                 await page.emulate_media(color_scheme='light')
                 await page.locator('html[data-theme=light]').wait_for(state='attached')
                 await page.set_viewport_size({'width': 390, 'height': 760})
-                await page.get_by_role('button', name='Agent', exact=True).click()
+                await page.get_by_role('button', name='收起对话').click()
+                await page.get_by_role('button', name='打开 KKBot').click()
                 prompt = page.get_by_label('发给 kkbot 的问题')
                 assert await prompt.evaluate(palette) == ['rgb(34, 34, 34)', 'rgb(255, 255, 255)']
                 assert await page.evaluate('document.documentElement.scrollWidth === innerWidth')
                 await page.screenshot(path=str(tmp_path / 'creation-mobile.png'))
+                await page.set_viewport_size({'width': 1280, 'height': 850})
+                await page.locator('.creation-agent input[type=file]').set_input_files(
+                    {'name': 'reference.txt', 'mimeType': 'text/plain', 'buffer': b'example'})
+                await prompt.fill('改写章节')
+                await page.get_by_role('button', name='发送', exact=True).click()
+                await page.get_by_role('button', name='查看改动').click()
+                await page.get_by_text('新的视觉方案', exact=True).wait_for()
+                await page.get_by_role('button', name='应用到项目').click()
+                await page.get_by_text('已应用到项目').wait_for()
+                assert await note.input_value() == '新的视觉方案'
+                await page.get_by_role('button', name='修改记录').click()
+                await page.locator('.creation-changes summary').first.click()
+                await page.locator('.creation-changes details[open] .creation-after').wait_for()
+                await page.get_by_label('工具授权', exact=True).select_option('ask')
+                await page.get_by_label('工作模式', exact=True).select_option('general')
+                await prompt.fill('测试切换')
+                await page.get_by_role('button', name='发送', exact=True).click()
+                approval = page.locator('.creation-agent .approval-card')
+                await approval.wait_for()
+                await page.get_by_label('工作模式', exact=True).select_option('code')
+                await page.get_by_text('任务设置已更新', exact=True).wait_for()
+                await page.reload()
+                toggle = page.get_by_role('button', name='打开 KKBot')
+                assert (await toggle.bounding_box())['x'] < 400
+                await toggle.click()
+                await approval.wait_for()
+                assert not await page.locator('.creation-agent-header img, .creation-agent-header h2').count()
+                assert await page.get_by_label('工作模式', exact=True).input_value() == 'code'
+                await page.get_by_label('工具授权', exact=True).select_option('auto')
+                await approval.wait_for(state='hidden')
+                await page.get_by_text('热切换完成', exact=True).wait_for()
+                await page.get_by_role('button', name='创作中心', exact=True).click()
+                await page.get_by_role('searchbox', name='搜索项目').fill('海报')
+                await page.locator('.creation-project-link').wait_for()
+                await page.get_by_role('button', name='音乐', exact=True).click()
+                await page.get_by_text('未找到匹配的项目').wait_for()
+                assert not errors
             finally:
                 await browser.close()
 

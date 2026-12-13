@@ -204,12 +204,15 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
         session_id = request.match_info['session_id']
         try:
             if request.method == 'GET':
-                session = sessions.get(session_id)
                 processor = app_scope.get_service('message.processor')
+                live = dict(processor.session_ids)
+                compact = getattr(request, 'query', {}).get('view') == 'chat'
+                session = await sessions.display(session_id) if compact else sessions.get(session_id)
                 for run in session['runs']:
-                    if processor.session_ids.get(run['id']) == session_id:
+                    if live.get(run['id']) == session_id:
                         run['live'] = True
-                return web.json_response(session, headers={'Cache-Control': 'no-store'})
+                return web.json_response(session, headers={'Cache-Control': 'no-store'},
+                                         dumps=lambda value: json.dumps(value, ensure_ascii=False))
             if session_id in session_lanes:
                 return web.json_response({'error': '任务运行期间不能修改会话'}, status=409)
             if request.method == 'DELETE':
@@ -423,7 +426,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                                 raise ValueError('设置请求 ID 无效')
                             changes = data.get('settings')
                             if not isinstance(changes, dict) or not changes or changes.keys() - {
-                                    'model_id', 'reasoning_effort', 'execution_mode'}:
+                                    'model_id', 'reasoning_effort', 'execution_mode', 'task_mode'}:
                                 raise ValueError('任务设置无效')
                             processor.update_settings(run_id, changes, load_model, request_id)
                         except (ValueError, TypeError, KeyError) as exc:

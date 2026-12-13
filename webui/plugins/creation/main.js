@@ -1,3 +1,5 @@
+import {createChanges} from './changes.js';
+import {createGallery} from './gallery.js';
 import {createAgent} from './agent.js';
 import {createSketch} from './sketch.js';
 import {button, element, icon, json, request} from './ui.js';
@@ -17,12 +19,13 @@ function editor(project, catalog, ctx, signal) {
   const saveStatus = element('span', 'creation-save-status', '已保存');
   saveStatus.setAttribute('role', 'status');
   const saveButton = button('保存');
-  const jumpToSketch = button('打开画板', 'rail-page-action', 'edit');
-  const saveControls = element('div', 'creation-save-controls');
-  saveControls.append(saveStatus, saveButton, jumpToSketch);
   const heading = element('header', 'creation-project-heading');
-  heading.append(element('p', 'creation-project-type', template.label), title, saveControls);
-  notes.append(heading);
+  const meta = element('div', 'creation-save-controls');
+  meta.append(icon(template.icon), template.label + '项目', saveStatus, saveButton);
+  heading.append(meta, title);
+  const tabs = element('div', 'creation-tabs');
+  const sheet = element('div', 'creation-sheet');
+  notes.append(heading, tabs, sheet);
   const areas = [];
   let selected = 0;
   let version = 0;
@@ -45,7 +48,7 @@ function editor(project, catalog, ctx, signal) {
       while (version !== saved) {
         const writing = version;
         const payload = {title: project.title, notes: project.notes, strokes: project.strokes, revision: project.revision};
-        const result = await request('/' + project.id, json('PUT', payload));
+          const result = await request('/' + project.id, json('PUT', payload));
         project.revision = result.revision;
         saved = writing;
       }
@@ -63,21 +66,38 @@ function editor(project, catalog, ctx, signal) {
     const section = element('label', 'creation-note');
     const textarea = element('textarea');
     textarea.value = project.notes[index];
-    textarea.rows = template.sections.length === 1 ? 8 : 3;
+    textarea.rows = template.sections.length === 1 ? 8 : 2;
     textarea.maxLength = 16000;
     textarea.placeholder = '在这里记录想法…';
     textarea.onfocus = () => { selected = index; };
     textarea.oninput = () => { project.notes[index] = textarea.value; changed(); };
     areas.push(textarea);
     section.append(element('span', '', label), textarea);
-    notes.append(section);
+    sheet.append(section);
   }
   const sketch = createSketch(project, catalog.colors, changed);
-  notes.append(sketch.section);
-  jumpToSketch.onclick = () => sketch.section.scrollIntoView({block: 'start'});
+  const changes = createChanges(project, template, areas, save, () => version !== saved, show);
+  notes.append(sketch.section, changes.panel);
+  function show(key) {
+    sheet.hidden = key !== 'notes';
+    sketch.section.hidden = key === 'changes';
+    changes.panel.hidden = key !== 'changes';
+    for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.key === key));
+    notes.scrollTop = 0;
+    if (narrow.matches && !agent.pane.hidden) toggleAgent(false);
+  }
+  for (const [key, label] of [['notes', '项目内容'], ['sketch', '草图'], ['changes', '修改记录']]) {
+    const tab = button(label, 'creation-tab');
+    tab.dataset.key = key;
+    tab.onclick = () => {
+      show(key);
+      if (key === 'changes') changes.history();
+    };
+    tabs.append(tab);
+  }
 
   const agent = createAgent({
-    project, template, signal,
+    project, template, signal, changes,
     renderer: ctx.get('message.renderer'), runOptions: ctx.get('chat.runOptions'),
     previewService: ctx.get('kkapps.preview'),
     async prepare() {
@@ -96,9 +116,7 @@ function editor(project, catalog, ctx, signal) {
       }
       project.notes[selected] = field.value = next;
       if (narrow.matches) {
-        agent.pane.hidden = true;
-        body.classList.remove('creation-focus-agent');
-        toggle.setAttribute('aria-expanded', 'false');
+        toggleAgent(false);
       }
       field.focus();
       field.setSelectionRange(next.length, next.length);
@@ -106,29 +124,34 @@ function editor(project, catalog, ctx, signal) {
     },
   });
 
-  const toggle = button('Agent', 'rail-page-action', 'panel-right');
+  const bar = element('header', 'rail-page-heading creation-project-bar');
+  const back = button('创作中心', 'rail-page-action', 'arrow-left');
+  back.onclick = () => ctx.get('navigation.ui').open('creation');
+  const breadcrumb = element('div', 'creation-breadcrumb');
+  const caption = element('span', '', project.title);
+  title.addEventListener('input', () => { caption.textContent = title.value; });
+  breadcrumb.append(back, icon('chevron-right'), caption);
+  const toggle = button('打开 KKBot', 'rail-page-action', 'panel-left');
+  breadcrumb.prepend(toggle);
+  bar.append(breadcrumb);
   toggle.setAttribute('aria-controls', agent.pane.id);
+  const narrow = window.matchMedia('(max-width: 830px)');
   function toggleAgent(open) {
     agent.pane.hidden = !open;
     body.classList.toggle('creation-focus-agent', open);
     toggle.setAttribute('aria-expanded', String(open));
+    toggle.hidden = open;
     if (open) agent.focus();
-    else toggle.focus();
+    else agent.syncConfirmation();
   }
-  const narrow = window.matchMedia('(max-width: 830px)');
-  agent.pane.hidden = narrow.matches;
-  toggle.setAttribute('aria-expanded', String(!agent.pane.hidden));
-  toggle.onclick = () => toggleAgent(agent.pane.hidden || (narrow.matches && !body.classList.contains('creation-focus-agent')));
-  narrow.addEventListener('change', event => {
-    if (event.matches && !body.classList.contains('creation-focus-agent')) agent.pane.hidden = true;
-    toggle.setAttribute('aria-expanded', String(!agent.pane.hidden));
-    agent.syncConfirmation();
-  }, {signal});
-  agent.close.onclick = () => toggleAgent(false);
-  body.append(notes, agent.pane);
+  toggle.onclick = () => toggleAgent(agent.pane.hidden);
+  agent.close.onclick = () => { toggleAgent(false); toggle.focus(); };
+  toggleAgent(false);
+  show('notes');
+  body.append(agent.pane, bar, notes);
   page.append(body);
   signal.addEventListener('abort', () => clearTimeout(timer), {once: true});
-  return {page, toggle, save, dirty: () => version !== saved, sync: agent.syncConfirmation};
+  return {page, save, dirty: () => version !== saved, sync: agent.syncConfirmation};
 }
 
 export function apply(ctx) {
@@ -139,10 +162,10 @@ export function apply(ctx) {
   panel.setAttribute('aria-label', '创作中心');
   const header = element('header', 'rail-page-heading');
   const identity = element('div', 'creation-heading-start');
-  const back = button('所有项目', 'rail-page-action', 'arrow-left');
+  const back = button('创作中心', 'rail-page-action', 'arrow-left');
   back.onclick = () => navigation.open('creation');
   const heading = element('h1', '', '创作中心');
-  identity.append(heading, back);
+  identity.append(back, heading);
   const actions = element('div', 'creation-heading-actions');
   const add = button('新建项目', 'rail-page-action creation-primary', 'plus');
   actions.append(add);
@@ -218,33 +241,7 @@ export function apply(ctx) {
     }
   };
 
-  function showProjects() {
-    gallery.replaceChildren(element('h2', '', '我的项目'));
-    if (!catalog.projects.length) {
-      const empty = element('div', 'creation-empty');
-      const start = button('新建第一个项目', 'rail-page-action', 'plus');
-      start.onclick = newProject;
-      empty.append(icon('edit'), element('p', '', '把第一个想法写下来，或者画一笔。'), start);
-      gallery.append(empty);
-      return;
-    }
-    const list = element('ul', 'creation-projects');
-    const date = new Intl.DateTimeFormat('zh-CN', {month: 'long', day: 'numeric'});
-    for (const project of catalog.projects) {
-      const item = element('li');
-      const link = element('a', 'creation-project-link');
-      link.href = '#creation/' + project.id;
-      const template = catalog.templates[project.template];
-      const text = element('span');
-      const active = editors.get(project.id);
-      text.append(element('strong', '', project.title), element('small', '',
-        template.label + ' · ' + (active?.dirty() ? '有改动待保存' : date.format(new Date(project.updated)))));
-      link.append(icon(template.icon), text, icon('chevron-right'));
-      item.append(link);
-      list.append(item);
-    }
-    gallery.append(list);
-  }
+  const showProjects = createGallery(gallery, editors, newProject);
 
   async function route() {
     const [destination, id] = location.hash.slice(1).split('/');
@@ -252,10 +249,9 @@ export function apply(ctx) {
     const key = showing ? id || '' : null;
     if (currentKey === key) return;
     const previous = editors.get(currentKey);
-    previous?.save().catch(() => {});
+    const pending = previous?.save().catch(() => {});
     if (previous) {
       previous.page.hidden = true;
-      previous.toggle.hidden = true;
       previous.sync();
     }
     currentKey = key;
@@ -266,18 +262,22 @@ export function apply(ctx) {
     }
     gallery.hidden = Boolean(id);
     back.hidden = !id;
+    heading.hidden = Boolean(id);
+    header.hidden = Boolean(id);
+    panel.classList.toggle('creation-open', Boolean(id));
     add.hidden = Boolean(id);
     add.disabled = !catalog;
     status.textContent = '正在读取项目…';
     try {
       if (!catalog || !id) {
+        await pending;
         const result = await request('', {signal});
         if (token !== routeVersion) return;
         catalog = result;
         add.disabled = false;
       }
       if (!id) {
-        showProjects();
+        showProjects(catalog);
       } else {
         let view = editors.get(id);
         if (!view) {
@@ -285,16 +285,17 @@ export function apply(ctx) {
           if (token !== routeVersion) return;
           view = editor(project, catalog, ctx, signal);
           editors.set(id, view);
-          actions.append(view.toggle);
           panel.append(view.page);
         }
         view.page.hidden = false;
-        view.toggle.hidden = false;
         view.sync();
       }
       status.textContent = '';
     } catch (error) {
-      if (token === routeVersion && !signal.aborted) status.textContent = error.message;
+      if (token === routeVersion && !signal.aborted) {
+        header.hidden = false;
+        status.textContent = error.message;
+      }
     }
   }
 
@@ -305,7 +306,7 @@ export function apply(ctx) {
       event.returnValue = '';
     }
   }, {signal});
-  ctx.onDispose(navigation.register({id: 'creation', label: '创作中心', icon: 'edit', order: 20, panel}));
+  ctx.onDispose(navigation.register({id: 'creation', panel}));
   ctx.onDispose(() => listeners.abort());
   route();
 }
