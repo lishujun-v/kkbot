@@ -170,8 +170,8 @@ def test_browser_creation_flow(tmp_path):
                 await page.mouse.down()
                 await page.mouse.move(box['x'] + 80, box['y'] + 75, steps=5)
                 await page.mouse.up()
-                assert not await page.locator('.creation-agent').is_visible()
-                await page.get_by_role('button', name='打开 KKBot').click()
+                await page.locator('.creation-agent').wait_for()
+                assert not await page.locator('#composer').is_visible()
                 await page.get_by_label('工具授权', exact=True).select_option('auto')
                 await page.get_by_label('工作模式', exact=True).select_option('general')
                 await page.locator('.creation-agent input[type=file]').set_input_files(
@@ -184,7 +184,7 @@ def test_browser_creation_flow(tmp_path):
                 assert (await download.value).suggested_filename == '海报草案.txt'
                 await page.get_by_text('已保存', exact=True).wait_for()
                 await page.reload()
-                await page.get_by_role('button', name='打开 KKBot').click()
+                await page.locator('.creation-agent').wait_for()
                 await page.get_by_role('button', name='加入笔记').wait_for()
                 assert '视觉建议' in await page.get_by_label('画面构想').input_value()
                 assert await canvas.evaluate('''canvas => {
@@ -226,6 +226,7 @@ def test_browser_creation_flow(tmp_path):
                 await page.get_by_label('工作模式', exact=True).select_option('code')
                 await page.get_by_text('任务设置已更新', exact=True).wait_for()
                 await page.reload()
+                await page.get_by_role('button', name='收起对话').click()
                 toggle = page.get_by_role('button', name='打开 KKBot')
                 assert (await toggle.bounding_box())['x'] < 400
                 await toggle.click()

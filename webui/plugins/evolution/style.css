@@ -304,7 +304,7 @@
 .evolution-field textarea { min-height: 60px; resize: vertical; }
 .evolution-detail .evolution-back { display: none; }
 
-@media (max-width: 760px) {
+@container page (max-width: 760px) {
   .evolution-layout { display: flex; }
   .evolution-queue, .evolution-detail { flex: 1; border: 0; padding-left: 0; padding-right: 0; }
   .evolution-layout:not(.show-detail) .evolution-detail, .evolution-layout.show-detail .evolution-queue { display: none; }

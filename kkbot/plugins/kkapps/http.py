@@ -16,6 +16,7 @@ ASSET_ROUTE = 'kkapps-content'
 STORAGE_ROUTE = 'kkapps-storage'
 PREVIEW_PARAM = 'kkbot_preview'
 BRIDGE = '/plugins/kkapps/frame-bridge.js'
+VIEW_SCRIPT = '/plugins/kkapps/frame-context.js'
 STORAGE_SCRIPT = '/plugins/kkapps/storage.js'
 PREVIEW_ID = re.compile(r'[a-f0-9]{32}')
 HTML_SPACE = rb'(?:\s|<!--(?:(?!-->).)*-->)*'
@@ -33,7 +34,7 @@ def resource_headers(request, preview=False, storage=False):
     origin = 'http://' + request.host  # Validated by the local server middleware.
     app_id = request.match_info['app_id']
     prefix = f'{origin}/kkapps-content/{app_id}/web/'
-    bridge = f' {origin}{BRIDGE}' if preview else ''
+    bridge = f' {origin}{BRIDGE if preview else VIEW_SCRIPT}'
     storage_script = f' {origin}{STORAGE_SCRIPT}' if storage else ''
     storage_connect = f' {origin}{storage_path(app_id)}' if storage else ''
     return {
@@ -127,6 +128,8 @@ def register_routes(app, resolve_catalog, resolve_storage):
                     bootstrap = (b'<script type="application/json">' + config + b'</script>'
                                  + f'<script src="{STORAGE_SCRIPT}"></script>'.encode('ascii'))
                     storage_enabled = True
+                if not preview:
+                    bootstrap += f'<script src="{VIEW_SCRIPT}"></script>'.encode('ascii')
             if preview:
                 bootstrap += f'<script src="{BRIDGE}"></script>'.encode('ascii')
             response = web.StreamResponse(headers=resource_headers(request, preview, storage_enabled))

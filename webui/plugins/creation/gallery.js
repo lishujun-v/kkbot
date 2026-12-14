@@ -38,7 +38,7 @@ export function createGallery(gallery, editors, newProject) {
   }
   search.oninput = filter;
 
-  return data => {
+  function show(data) {
     catalog = data;
     filters.replaceChildren();
     for (const key of ['', 'patent', 'image', 'music', 'blank']) {
@@ -70,7 +70,13 @@ export function createGallery(gallery, editors, newProject) {
       list.append(item);
     }
     filter();
-  };
+  }
+  function context() {
+    const projects = catalog?.projects.filter((_, i) => !list.children[i].hidden) ?? [];
+    return {category, search: search.value, total: projects.length,
+      projects: projects.slice(0, 40).map(({id, title, template}) => ({id, title, template}))};
+  }
+  return {show, context};
 }
 
 function paint(canvas, cover) {

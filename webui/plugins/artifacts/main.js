@@ -1,6 +1,6 @@
 import {bindRightPanel} from '../../core/right-panel.js';
-import {fileSelectionActions} from '../../core/file-selection.js';
-import {renderFile} from '../workbench/preview.js';
+import {changesPane, changeRuns} from './changes.js';
+import {isHTML, mountPreview, renderFile} from '../workbench/preview.js';
 export const name = 'artifacts';
 export const inject = ['message.renderer'];
 
@@ -94,6 +94,10 @@ export function apply(ctx) {
     const closeButton = button('关闭任务侧栏', 'x');
     const list = element('div', 'artifact-list');
     list.id = 'artifact-file-list';
+    const changes = changesPane();
+    const history = element('details', 'artifact-changes');
+    history.append(element('summary', '', '文件改动'), changes.pane);
+    let revealDiff;
     header.append(browseButton, tabList, download, closeButton);
     panel.append(header, list);
     const divider = element('div', 'artifact-divider right-panel-divider');
@@ -117,7 +121,9 @@ export function apply(ctx) {
       download.hidden = browsing || !activeTab?.file;
       for (const tab of tabs.values()) {
         const current = tab === activeTab && !browsing;
+        if (!current && !tab.body.hidden) pauseMedia(tab);
         tab.body.hidden = !current;
+        if (tab.display) tab.display.hidden = !current;
         tab.button.setAttribute('aria-selected', String(current));
         tab.button.tabIndex = tab === activeTab ? 0 : -1;
         tab.close.tabIndex = tab === activeTab ? 0 : -1;
@@ -143,9 +149,14 @@ export function apply(ctx) {
       showCurrent(focus);
     }
 
+    function pauseMedia(tab) {
+      tab?.body.querySelector('audio.workbench-media, video.workbench-media')?.pause();
+    }
+
     function removeTab(tab) {
+      pauseMedia(tab);
       tab.request.abort();
-      if (tab.objectUrl) URL.revokeObjectURL(tab.objectUrl);
+      tab.display?.remove();
       tab.item.remove();
       tab.body.remove();
       tabs.delete(tab.key);
@@ -169,10 +180,14 @@ export function apply(ctx) {
       browsing = true;
     }
 
+    let restorePanel;
     function setOpen(open, focus = false) {
       if (panel.hidden === !open) return;
-      if (open) onOpen();
-      else geometry.endDrag();
+      if (open) restorePanel = onOpen();
+      else {
+        pauseMedia(activeTab);
+        geometry.endDrag();
+      }
       panel.hidden = !open;
       workspace.classList.toggle('artifact-panel-open', open);
       toggle.setAttribute('aria-expanded', String(open));
@@ -182,6 +197,9 @@ export function apply(ctx) {
       if (open) {
         geometry.align();
         render();
+      } else {
+        restorePanel?.();
+        restorePanel = undefined;
       }
       if (focus) {
         if (open) showCurrent(true);
@@ -265,42 +283,32 @@ export function apply(ctx) {
       const {file, body, request} = tab;
       body.setAttribute('aria-busy', 'true');
       try {
-        const response = await fetch(url(file)+'&preview=1', {signal: request.signal});
+        const assets = isHTML(tab.name) ? '&assets=1' : '';
+        const response = await fetch(url(file)+'&preview=1'+assets, {signal: request.signal});
         if (!response.ok) {
           const data = await response.json().catch(() => null);
           throw new Error(data?.error || '无法预览此文件');
         }
-        const mime = response.headers.get('Content-Type');
-        if (mime?.split(';')[0] === 'application/pdf') {
-          const preview = await renderFile(response, tab.name, renderer, request.signal);
-          if (preview) body.replaceChildren(preview.node);
-          return;
-        }
-        const image = mime?.startsWith('image/');
-        const data = await (image ? response.blob() : response.text());
-        if (request.signal.aborted) return;
-        if (image) {
-          const img = element('img', 'artifact-image');
-          img.alt = file.path;
-          tab.objectUrl = URL.createObjectURL(data);
-          img.src = tab.objectUrl;
-          img.onerror = () => { body.textContent = '无法显示此图片，请下载后查看。'; };
-          body.replaceChildren(img);
-        } else {
-          const markdown = /\.(md|markdown)$/i.test(file.path);
-          const content = markdown ? element('div', 'artifact-markdown') : element('pre', 'artifact-text', data);
-          if (markdown) content.innerHTML = renderer.render(data);
-          content.querySelectorAll('.copy').forEach(copy => {
-            copy.onclick = () => navigator.clipboard?.writeText(copy.closest('.code').querySelector('code').textContent);
-          });
-          body.replaceChildren(content);
-          if (addReference && file.workdir) {
-            fileSelectionActions(body, file.workdir.replace(/\/$/, '')+'/'+file.path, reference => {
-              const added = addReference(reference);
-              if (added && matchMedia('(max-width: 1099px)').matches) setOpen(false);
-              return added;
-            }, {node: content, sourceLines: !markdown, signal: request.signal});
-          }
+        const {signal} = request;
+        const content = await renderFile(response, tab.name, renderer, signal, true);
+        if (!content || signal.aborted) return;
+        const preview = element('div', 'workbench-preview');
+        const display = element('button', 'workbench-view-switch');
+        display.type = 'button';
+        display.setAttribute('aria-controls', body.id);
+        body.classList.add('artifact-file-viewer');
+        body.replaceChildren(preview);
+        mountPreview(content, {preview, viewer: body, display, signal,
+          path: file.workdir && file.workdir.replace(/\/$/, '')+'/'+file.path,
+          addReference: addReference && (reference => {
+            const added = addReference(reference);
+            if (added && matchMedia('(max-width: 1099px)').matches) setOpen(false);
+            return added;
+          })});
+        if (!display.hidden) {
+          tab.display = display;
+          display.hidden = browsing || activeTab !== tab;
+          download.before(display);
         }
       } catch (error) {
         if (!request.signal.aborted) body.textContent = error.message;
@@ -316,6 +324,13 @@ export function apply(ctx) {
       const {files, incomplete} = workspaceFiles(session);
       const focused = document.activeElement?.dataset.artifactKey;
       list.replaceChildren();
+      const runs = changeRuns(session);
+      if (runs.length) {
+        changes.update(session, revealDiff, runs);
+        if (revealDiff) history.open = runs.some(item => item.run.id === revealDiff);
+        list.append(history);
+      }
+      revealDiff = undefined;
       if (!files.length) list.append(element('p', 'artifact-note', '本会话暂无任务文件。'));
       if (incomplete) list.append(element('p', 'artifact-note', '部分任务的文件记录不完整。'));
       for (const file of files) {
@@ -402,9 +417,13 @@ export function apply(ctx) {
           };
         }
       },
-      update(current, force = false) {
+      update(current, force = false, revealRunId) {
         if (session === current && !force) return;
-        if (session?.id !== current?.id) clearTabs();
+        if (session?.id !== current?.id) {
+          clearTabs();
+          history.open = false;
+          revealDiff = undefined;
+        }
         else {
           const runs = new Map(current?.runs?.map(run => [run.id, run]));
           for (const tab of tabs.values()) {
@@ -419,6 +438,13 @@ export function apply(ctx) {
           }
         }
         session = current;
+        if (revealRunId) {
+          browsing = true;
+          revealDiff = revealRunId;
+          history.open = false;
+          list.scrollTop = 0;
+          if (panel.hidden) return setOpen(true);
+        }
         render();
       },
       close: () => setOpen(false),

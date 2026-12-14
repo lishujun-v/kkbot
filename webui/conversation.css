@@ -986,8 +986,8 @@ button.artifact-row:hover { background: var(--chat-hover); }
 .artifact-path { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .artifact-state, .artifact-size { flex: none; font-size: 11px; color: var(--chat-muted); }
 .artifact-preview-body { flex: 1; padding: 14px 16px; color: var(--chat-muted); font-size: 13px; }
-.artifact-markdown { color: var(--chat-text); overflow-wrap: anywhere; }
-.artifact-markdown > :first-child { margin-top: 0; }
+.artifact-file-viewer { display: flex; flex-direction: column; padding: 0; color: var(--chat-text); }
+.artifact-header .workbench-view-switch { color: var(--chat-text); font-size: 12px; cursor: pointer; }
 .artifact-link {
   color: inherit;
   text-decoration: underline;
@@ -995,14 +995,38 @@ button.artifact-row:hover { background: var(--chat-hover); }
   overflow-wrap: anywhere;
 }
 .reply-content .delivery-files { margin-top: .65em; }
-.artifact-text {
-  margin: 0;
-  color: var(--chat-text);
-  font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+/* A feature page shares the home composer and yields its slot to delivery previews. */
+.page-dock { display: flex; flex: 1; min-width: 0; min-height: 0; container: page / inline-size; }
+.page-dock[hidden], .page-chat-toggle[hidden], .chat-only > .page-dock,
+.artifact-panel-open > .page-dock:not([hidden]) { display: none; }
+.page-chat-toggle { margin-right: 16px; }
+.page-only .page-chat-toggle { display: inline-flex; gap: 7px; width: auto; padding-inline: 8px; font-size: 13px; }
+.page-only .page-chat-toggle::after { content: "展开对话"; }
+.workspace.page-split .composer-bar { padding-inline: 8px; gap: 4px; flex-wrap: wrap; }
+.workspace.page-split .composer-picker > summary { padding-inline: 5px; }
+.workspace.page-split .model-picker { padding-inline: 3px; max-width: 32%; }
+.workspace.page-split .path-control { flex-basis: 86px; }
+.page-only > .conversation-toolbar > :not(.page-chat-toggle),
+.workspace.page-only > :is(#conversation, #composer, .composer-meta, .approval-card, .pending-list) { display: none; }
+.workspace.page-split:not(.artifact-panel-open) {
+  --right-panel-top: var(--page-top, var(--chat-header));
+  --right-panel-min-width: 360px;
+  --right-panel-preferred: var(--page-preferred-width, 58%);
+  --chat-gutter: 14px;
 }
-.artifact-image { display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; }
+.page-split > .page-dock {
+  position: absolute;
+  inset: var(--right-panel-top) 0 0 auto;
+  width: var(--right-panel-width);
+  border-left: 1px solid var(--chat-line);
+}
+.page-dock .rail-page:not(.creation-open) { padding-inline: clamp(12px, 4cqi, 38px); }
+@container page (max-width: 620px) {
+  #plugins-page .plugins-toolbar { flex-wrap: wrap; }
+  #plugins-page .plugin-flow-steps { flex-wrap: wrap; }
+  .page-dock .rail-page-heading { min-height: 54px; }
+  .page-dock .rail-page-heading h1 { font-size: 17px; }
+}
 @media (min-width: 1100px) {
   .workspace {
     --right-panel-width: clamp(
@@ -1011,15 +1035,16 @@ button.artifact-row:hover { background: var(--chat-hover); }
       calc(100% - var(--right-panel-chat-min-width))
     );
   }
-  .workspace:is(.artifact-panel-open, .workbench-open) :is(.right-panel, .right-panel-divider, .conversation, .composer-meta, .approval-card, .pending-list) {
+  .workspace:is(.artifact-panel-open, .workbench-open, .page-split) :is(.right-panel, .right-panel-divider, .conversation, .composer-meta, .approval-card, .pending-list) {
     transition-property: none;
   }
-  .workspace:is(.artifact-panel-open, .workbench-open) .conversation { margin-right: var(--right-panel-width); padding-inline: var(--chat-gutter); }
-  .workspace:is(.artifact-panel-open, .workbench-open) > :is(#composer, .composer-meta, .approval-card, .pending-list) {
+  .workspace:is(.artifact-panel-open, .workbench-open, .page-split) .conversation { margin-right: var(--right-panel-width); padding-inline: var(--chat-gutter); }
+  .workspace:is(.artifact-panel-open, .workbench-open, .page-split) > :is(#composer, .composer-meta, .approval-card, .pending-list) {
     width: min(var(--composer-width), calc(100% - var(--right-panel-width) - var(--chat-gutter) * 2));
     margin-left: max(var(--chat-gutter), calc((100% - var(--right-panel-width) - var(--composer-width)) / 2));
     margin-right: auto;
   }
+  .page-split:not(.artifact-panel-open) > .page-dock + .right-panel-divider,
   .right-panel:not([hidden]) + .right-panel-divider {
     display: block;
     position: absolute;

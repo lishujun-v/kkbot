@@ -146,7 +146,7 @@ export function terminalPane() {
   window.addEventListener('pagehide', shutdown);
   update();
 
-  return {pane, measure, setWorkdir(value) {
+  return {pane, measure, beforeClose: () => !(starting || connected) || confirm('关闭标签页将结束当前终端连接，确定关闭吗？'), setWorkdir(value) {
     if (value === workdir) return;
     workdir = value;
     shutdown();

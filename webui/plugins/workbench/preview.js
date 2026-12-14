@@ -1,3 +1,4 @@
+import {fileSelectionActions} from '../../core/file-selection.js';
 import {element} from './dom.js';
 import {parseDelimited} from './delimited.js';
 
@@ -64,8 +65,22 @@ function mediaPreview(mime, url, filename, signal) {
   }
   const type = mime.split('/')[0];
   const media = element(type === 'image' ? 'img' : type, 'workbench-media');
-  if (type === 'image') media.alt = filename;
-  else {
+  if (type === 'image') {
+    media.alt = filename;
+    media.tabIndex = 0;
+    media.setAttribute('role', 'button');
+    media.title = '查看原始尺寸';
+    media.onclick = () => {
+      const original = media.classList.toggle('original-size');
+      media.title = original ? '适应面板' : '查看原始尺寸';
+    };
+    media.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        media.click();
+      }
+    };
+  } else {
     media.controls = true;
     media.preload = 'metadata';
     media.setAttribute('aria-label', filename);
@@ -111,3 +126,34 @@ export async function renderFile(response, filename, renderer, signal, selectabl
 }
 
 export {source};
+
+// A tab owns its view and selection listeners for the lifetime of its request.
+export function mountPreview(content, {preview, viewer, display, path, addReference, signal}) {
+  let selectionView, showingSource = false;
+  const offsets = new Map();
+  signal.addEventListener('abort', () => {
+    selectionView?.abort();
+    display.onclick = null;
+  }, {once: true});
+
+  function show() {
+    selectionView?.abort();
+    const view = showingSource ? {node: source(content.text), sourceLines: true} : content;
+    preview.replaceChildren(view.node);
+    if (path && addReference && (!view.media || view.pdf)) {
+      selectionView = new AbortController();
+      fileSelectionActions(viewer, path, addReference, {...view, signal: selectionView.signal});
+    }
+    preview.scrollTop = offsets.get(showingSource) || 0;
+    display.textContent = showingSource ? '预览' : '源码';
+    display.title = showingSource ? '查看渲染效果' : '查看源码';
+  }
+
+  show();
+  display.hidden = content.text === undefined;
+  if (!display.hidden) display.onclick = () => {
+    offsets.set(showingSource, preview.scrollTop);
+    showingSource = !showingSource;
+    show();
+  };
+}

@@ -11,5 +11,16 @@ export function taskBoardPane() {
   const observer = new MutationObserver(syncTheme);
   observer.observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
   pane.append(frame);
-  return {pane, load() {}, dispose() { observer.disconnect(); frame.removeEventListener('load', syncTheme); }};
+  return {
+    pane,
+    context: () => ({board: frame.contentWindow?.boardContext?.()}),
+    async beforeClose() {
+      const saved = await frame.contentWindow?.flushBoard?.();
+      return saved !== false || confirm('看板有未保存的修改，仍要关闭吗？');
+    },
+    dispose() {
+      observer.disconnect();
+      frame.removeEventListener('load', syncTheme);
+    },
+  };
 }

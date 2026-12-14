@@ -5,6 +5,7 @@ from aiohttp import web
 
 from ..artifacts.presentation_preview import PresentationPreviewError
 from ..base import BuiltinPlugin
+from .context import page_context, workspace_context
 from .files import PreviewTooLarge, WorkspaceFiles
 from .terminal import Terminals
 
@@ -20,6 +21,13 @@ class Workbench:
         self.files = WorkspaceFiles(workspace.resolve())
         self.terminals = Terminals()
         self.resolve_workspace = resolve_workspace
+
+    def context(self, root, selection, *, page=False):
+        try:
+            build = page_context if page else workspace_context
+            return build(self.files, root, selection)
+        except OSError:
+            raise ValueError('无法访问所选工作空间内容') from None
 
     def root(self, request):
         try:

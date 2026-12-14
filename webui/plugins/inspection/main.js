@@ -9,6 +9,12 @@ const navigation = ctx.get('navigation.ui');
 ctx.provide('inspection.ui', {open: () => navigation.open('plugins')});
 ctx.onDispose(navigation.register({
   id: 'plugins', label: '插件', icon: 'puzzle', order: 30, panel: $('plugins-page'), enter: refreshPlugins,
+  context() {
+    const plugins = pluginGraph?.plugins ?? [];
+    const selected = plugins.find(item => item.id === selectedPlugin);
+    return {selected: selected && {id: selected.id, name: selected.name, status: selected.status,
+      inject: selected.inject, provides: selected.provides}, plugins: plugins.map(item => item.name)};
+  },
 }));
 $('plugins-refresh').onclick = refreshPlugins;
 const canvas = $('plugins-canvas');

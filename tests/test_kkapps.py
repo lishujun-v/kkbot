@@ -362,6 +362,8 @@ async def check_browser_tool(tmp_path):
                 ''')
                 await page.goto(str(client.make_url('/')))
                 await expect(page.locator('#model-select')).not_to_have_value('')
+                await page.locator('summary[aria-label="工具执行模式"]').click()
+                await page.get_by_role('button', name='授权模式', exact=True).click()
                 await page.locator('#prompt').fill('创建一个 KKApps 测试应用')
                 await page.locator('#send').click()
                 approval = page.get_by_role('button', name='允许本次执行')

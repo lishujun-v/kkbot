@@ -286,8 +286,8 @@
   overflow: hidden;
 }
 
-@media (max-width: 680px) {
-  .workspace > .materials-page { overflow: auto; }
+@container page (max-width: 680px) {
+  .page-dock > .materials-page { overflow: auto; }
   .materials-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(330px, 52vh) auto; }
   .materials-detail { overflow: visible; }
   .materials-graph-footer { inset: auto 8px 8px; }

@@ -20,7 +20,7 @@ export function apply(ctx) {
   const list = element('ul', 'schedule-list');
   body.append(status, list);
   panel.append(header, body);
-  let request;
+  let request, jobs = [];
 
   async function load() {
     request?.abort();
@@ -31,6 +31,7 @@ export function apply(ctx) {
       if (!response.ok) throw new Error();
       const {schedules} = await response.json();
       if (signal.aborted) return;
+      jobs = schedules;
       list.replaceChildren(...schedules.map(job => {
         const row = element('li', 'schedule-row');
         const content = element('div');
@@ -51,6 +52,9 @@ export function apply(ctx) {
   refresh.onclick = load;
   ctx.onDispose(ctx.get('navigation.ui').register({
     id: 'schedules', panel,
+    context: () => ({total: jobs.length, schedules: jobs.slice(0, 30).map(
+      ({id, prompt, enabled, next_at, interval_seconds, last_error}) =>
+        ({id, prompt, enabled, next_at, interval_seconds, last_error}))}),
     enter: load,
     leave: () => request?.abort(),
   }));

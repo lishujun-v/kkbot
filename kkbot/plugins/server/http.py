@@ -36,6 +36,7 @@ FILES = {'/': ('index.html', 'text/html'), '/ui.css': ('ui.css', 'text/css'), '/
          '/vendor/xterm/xterm.mjs': ('vendor/xterm/xterm.mjs', 'text/javascript'),
          '/vendor/xterm/addon-fit.mjs': ('vendor/xterm/addon-fit.mjs', 'text/javascript'),
          '/conversation.css': ('conversation.css', 'text/css'),
+         '/assets/workspace.svg': ('assets/workspace.svg', 'image/svg+xml'),
          '/assets/icons.svg': ('assets/icons.svg', 'image/svg+xml'),
          '/assets/kkbot-mark.png': ('assets/kkbot-mark.png', 'image/png'),
          '/main.js': ('main.js', 'text/javascript'), '/transport.js': ('transport.js', 'text/javascript')}

@@ -35,6 +35,9 @@ export function apply(ctx) {
     </div>`;
   ctx.onDispose(navigation.register({
     id: 'discussion', panel,
+    context: () => detail.hidden
+      ? {discussions: summaries.slice(0, 40).map(({id, topic, status}) => ({id, topic, status}))}
+      : roundtable?.context(),
   }));
 
   const directory = panel.querySelector('.discussion-directory');
@@ -44,7 +47,7 @@ export function apply(ctx) {
   const scroll = panel.querySelector('.discussion-scroll');
   const notice = panel.querySelector('.discussion-connection');
   const progress = panel.querySelector('.discussion-progress');
-  let summaries, timer, locationVersion = 0, activeRevision = -1, disposed = false;
+  let summaries = [], listKey, timer, locationVersion = 0, activeRevision = -1, disposed = false;
   let resuming = false, roundtable;
 
   function go(id) {
@@ -145,6 +148,7 @@ export function apply(ctx) {
     } catch (error) {
       if (disposed || version !== locationVersion) return;
       if (error.status === 404) {
+        roundtable = null;
         detailContent.replaceChildren(element('p', 'discussion-loading', error.message));
         return;
       }
@@ -159,8 +163,9 @@ export function apply(ctx) {
       if (disposed || version !== locationVersion) return;
       showNotice();
       const snapshot = JSON.stringify(items);
-      if (snapshot !== summaries) {
-        summaries = snapshot;
+      if (snapshot !== listKey) {
+        summaries = items;
+        listKey = snapshot;
         renderList(items);
       }
       if (items.some(item => item.status === 'running')) later(() => showList(version));
@@ -196,7 +201,7 @@ export function apply(ctx) {
       if (resetScroll) detailContent.replaceChildren(element('p', 'discussion-loading', '正在加载讨论…'));
       loadDetail(id, version);
     } else {
-      if (summaries === undefined) rows.replaceChildren(element('p', 'discussion-loading', '正在加载讨论…'));
+      if (listKey === undefined) rows.replaceChildren(element('p', 'discussion-loading', '正在加载讨论…'));
       showList(version);
     }
   }

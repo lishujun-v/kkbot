@@ -1,6 +1,5 @@
 import {element, endpoint, icon, iconButton} from './dom.js';
-import {isHTML, renderFile, source} from './preview.js';
-import {fileSelectionActions} from '../../core/file-selection.js';
+import {isHTML, mountPreview, renderFile} from './preview.js';
 
 export function fileBrowser(renderer, addReference) {
   const pane = element('section', 'workbench-pane workbench-files');
@@ -28,7 +27,7 @@ export function fileBrowser(renderer, addReference) {
   viewer.append(previewBar, preview);
   pane.append(directory, viewer);
 
-  let workdir = '', root = '', loaded = false, path = '', previewRequest, selectionView;
+  let workdir = '', root = '', loaded = false, path = '', previewRequest;
   let listing = new AbortController(), selectedRow;
   const expanded = new Set();
   const status = text => element('p', 'workbench-note', text);
@@ -55,7 +54,6 @@ export function fileBrowser(renderer, addReference) {
 
   function clearPreview() {
     previewRequest?.abort();
-    selectionView?.abort();
     display.hidden = true;
     display.onclick = null;
     preview.removeAttribute('aria-busy');
@@ -79,27 +77,8 @@ export function fileBrowser(renderer, addReference) {
       const response = await request('preview', file, signal, isHTML(file) ? {assets: '1'} : undefined);
       const content = await renderFile(response, file.split('/').at(-1), renderer, signal, true);
       if (!content || signal.aborted) return;
-      function showContent(view) {
-        selectionView?.abort();
-        selectionView = new AbortController();
-        preview.replaceChildren(view.node);
-        if (root && (!view.media || view.pdf)) {
-          fileSelectionActions(viewer, root.replace(/\/$/, '')+'/'+file, addReference,
-            {...view, signal: selectionView.signal});
-        }
-        preview.scrollTop = 0;
-      }
-      showContent(content);
-      if (content.text !== undefined) {
-        let showingSource = false;
-        display.hidden = false;
-        display.textContent = '源码';
-        display.onclick = () => {
-          showingSource = !showingSource;
-          showContent(showingSource ? {node: source(content.text), sourceLines: true} : content);
-          display.textContent = showingSource ? '预览' : '源码';
-        };
-      }
+      mountPreview(content, {preview, viewer, display, signal, addReference,
+        path: root && root.replace(/\/$/, '')+'/'+file});
     } catch (error) {
       if (!signal.aborted) {
         const message = status(error.message);
@@ -188,16 +167,28 @@ export function fileBrowser(renderer, addReference) {
     (selectedRow?.isConnected ? selectedRow : refresh).focus();
     selectedRow = null;
   };
-  refresh.onclick = () => {
+  function refreshTree() {
     listing.abort();
     listing = new AbortController();
     selectedRow = null;
     list(tree, '');
-  };
+  }
+  refresh.onclick = refreshTree;
   reload.onclick = () => openFile(path, selectedRow);
   show();
 
-  return {pane, load, setWorkdir(value) {
+  return {pane, load, filesChanged(event) {
+    if (!loaded || event.workdir !== (root || workdir) || !event.files.length) return;
+    refreshTree();
+    if (path && event.files.some(file => file.path === path)) openFile(path, null);
+  }, context: () => ({
+    file: path, directories: [...expanded].filter(dir => {
+      for (let i = dir.indexOf('/'); i >= 0; i = dir.indexOf('/', i + 1)) {
+        if (!expanded.has(dir.slice(0, i))) return false;
+      }
+      return true;
+    }).slice(-6),
+  }), setWorkdir(value) {
     if (value === workdir) return;
     workdir = value;
     reset();

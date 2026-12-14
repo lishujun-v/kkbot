@@ -186,7 +186,7 @@ export function contextUsageView(session) {
   }
   return reported ? formatContextUsage(reported) : null;
 }
-export const inject = ['dom', 'flow', 'models', 'preferences', 'sessions', 'projects', 'message.renderer', 'trajectory', 'task.artifacts', 'workbench', 'plan.view', 'kkapps.preview'];
+export const inject = ['navigation.ui', 'dom', 'flow', 'models', 'preferences', 'sessions', 'projects', 'message.renderer', 'trajectory', 'task.artifacts', 'workbench', 'plan.view', 'kkapps.preview'];
 export function apply(ctx) {
   const $ = ctx.get('dom').byId, esc=ctx.get('dom').escapeHTML;
   ctx.onDispose(setupComposerPickers([$('task-mode'), $('execution-mode')]));
@@ -202,14 +202,16 @@ export function apply(ctx) {
   function selectView(mode){viewMode=mode;if(mode==='chat')trajectory.hide();chatView.setAttribute('aria-pressed',String(mode==='chat'));traceView.setAttribute('aria-pressed',String(mode==='trace'));renderChat();}
   chatView.onclick=()=>selectView('chat');traceView.onclick=()=>selectView('trace');
   chatView.setAttribute('aria-pressed','true');traceView.setAttribute('aria-pressed','false');modes.append(chatView,traceView);toolbar.append(modes);conversation.before(toolbar);
+  const artifacts=ctx.get('task.artifacts').attach(toolbar,conversation.parentElement,()=>{
+    trajectory.hide();
+    return workbench.cover();
+  }, addReference);
   const workbench=ctx.get('workbench').attach(toolbar,conversation.parentElement,()=>{
     artifacts.close();
     trajectory.hide();
   }, addReference);
-  const artifacts=ctx.get('task.artifacts').attach(toolbar,conversation.parentElement,()=>{
-    trajectory.hide();
-    workbench.close();
-  }, addReference);
+  const navigation = ctx.get('navigation.ui');
+  navigation?.attachChat(toolbar, () => { artifacts.close(); trajectory.hide(); });
   const preview=ctx.get('kkapps.preview').attach(artifacts);
   ctx.onDispose(preview.dispose);
   const planView=ctx.get('plan.view').attach(toolbar,conversation.parentElement);
@@ -332,7 +334,6 @@ export function apply(ctx) {
   function showSession(session){
     if(current?.id!==session?.id)clearReferences();
     current=session;
-    workbench.updateChanges(current);
     rememberSession();
     compactStatus=false;
     const execution=activeExecution();
@@ -341,8 +342,21 @@ export function apply(ctx) {
     stop.disabled=!!execution?.stopping;
     confirmation.hide();
     flow.hide();
-    if(execution)showRunInteraction(execution);
-    if(execution)syncRunControls(execution);
+    if(execution){
+      showRunInteraction(execution);
+      syncRunControls(execution);
+    }else{
+      const lastRun=session?.runs.at(-1);
+      if(lastRun){
+        const settings={task_mode:lastRun.task_mode || 'general',execution_mode:lastRun.execution_mode || 'ask'};
+        for(const event of lastRun.events){
+          if(['queued','started','run_settings_changed'].includes(event.type))readRunControls(settings,event);
+        }
+        syncModes(settings);
+      }else{
+        syncModes({task_mode:'code',execution_mode:'auto'});
+      }
+    }
     updateQueue();
   }
   async function openSession(id) {
@@ -596,12 +610,18 @@ export function apply(ctx) {
         const row=document.createElement('div');row.className='run-error';
         const error=[...run.events].reverse().find(e=>e.type==='error');row.textContent=run.status==='failed'?'任务失败：'+(error?.message || '未知错误'):run.status==='cancelled'?'任务已停止':'任务因服务重启中断';
         const trace=document.createElement('button');trace.textContent='查看轨迹';trace.onclick=()=>trajectory.open(run);row.append(trace);
-        const retry=document.createElement('button');retry.textContent='重试';retry.disabled=processing;turn.retry=retry;retry.onclick=()=>runTurn({
-          prompt:run.prompt,model_id:run.model_id,workdir:run.workdir,execution_mode:run.execution_mode,
-          task_mode:run.task_mode,
-          file_references:run.file_references,
-          reasoning_effort:run.reasoning_effort ?? run.events.find(event=>event.reasoning_effort)?.reasoning_effort,
-        });row.append(retry);body.append(row);
+        const retry=document.createElement('button');retry.textContent='重试';retry.disabled=processing;turn.retry=retry;retry.onclick=async()=>{
+          const session=current;
+          const workspace_context=workbench.context?.(run.workdir);
+          const page_context=await navigation?.pageContext(run.workdir);
+          if(current!==session || activeExecution())return;
+          runTurn({
+            prompt:run.prompt,model_id:run.model_id,workdir:run.workdir,execution_mode:run.execution_mode,
+            task_mode:run.task_mode,
+            file_references:run.file_references, workspace_context, page_context,
+            reasoning_effort:run.reasoning_effort ?? run.events.find(event=>event.reasoning_effort)?.reasoning_effort,
+          });
+        };row.append(retry);body.append(row);
       }
       const usage=formatTurnUsage(run.events);
       if(start!==null || response || usage){
@@ -822,9 +842,17 @@ export function apply(ctx) {
     if(interceptCommand(prompt))return;
     if((!prompt&&!attachments.length&&!references.length)||(activeExecution()?.pending.length ?? 0)>=16)return;
     const options={...runOptions(), file_references:references.length ? [...references] : undefined};
-    if(!attachments.length){submitTask(prompt || '请解释这些引用。',options);return;}
-    const selected=[...attachments];uploading=true;$('send').disabled=true;promptInput.disabled=true;fileInput.disabled=true;$('attach-button').disabled=true;previews.inert=referenceDraft.inert=true;status.textContent='正在上传附件…';
+    options.page_context=navigation?.pageContext(options.workdir);
+    options.workspace_context=workbench.context?.(options.workdir);
+    if(!attachments.length&&!options.page_context?.then){submitTask(prompt || '请解释这些引用。',options);return;}
+    const selected=[...attachments];uploading=true;$('send').disabled=true;promptInput.disabled=true;fileInput.disabled=true;$('attach-button').disabled=true;previews.inert=referenceDraft.inert=true;status.textContent=selected.length?'正在上传附件…':'正在读取应用背景…';
     (async()=>{
+      options.page_context = await options.page_context;
+      if (!selected.length) {
+        status.textContent='';
+        submitTask(prompt || '请解释这些引用。', options);
+        return;
+      }
       const uploaded=[];
       for(const item of selected){
         if(!item.uploaded){const data=new FormData();data.append('file',item.file);const response=await fetch('/api/attachments',{method:'POST',body:data});const result=await response.json();if(!response.ok)throw new Error(result.error || '附件上传失败');item.uploaded=result;}
@@ -847,7 +875,6 @@ export function apply(ctx) {
     if(!session){
       session={id:crypto.randomUUID(),runs:[]};
       current=session;
-      workbench.updateChanges(current);
     }
     if(current===session){
       compactStatus=false;
@@ -861,7 +888,7 @@ export function apply(ctx) {
       model_id:task.model_id,workdir:task.workdir,execution_mode:task.execution_mode || 'ask',
       reasoning_effort:task.reasoning_effort,
       task_mode:task.task_mode || 'general',
-      file_references:task.file_references,
+      file_references:task.file_references, workspace_context:task.workspace_context, page_context:task.page_context,
     }));
   }
   function followLiveRun(session,pending){
@@ -880,17 +907,20 @@ export function apply(ctx) {
   function readRunControls(run,event){
     for(const key of controlFields)if(Object.hasOwn(event,key))run[key]=event[key];
   }
+  function syncModes(settings){
+    for(const field of ['execution_mode','task_mode']){
+      const mode=$(field.replace('_','-'));
+      if(settings[field] && mode.value!==settings[field]){
+        mode.value=settings[field];
+        mode.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    }
+  }
   function syncRunControls(execution){
     const settings={...execution.run,...execution.selection};
     syncingRunControls=true;
     try{
-      for(const field of ['execution_mode','task_mode']){
-        const mode=$(field.replace('_','-'));
-        if(settings[field] && mode.value!==settings[field]){
-          mode.value=settings[field];
-          mode.dispatchEvent(new Event('change',{bubbles:true}));
-        }
-      }
+      syncModes(settings);
       models.setRunSelection?.(settings.model_id,settings.reasoning_effort);
     }finally{syncingRunControls=false;}
   }
@@ -1007,8 +1037,10 @@ export function apply(ctx) {
         },1500);
       }
       if(event.type==='workspace_files' && visible){
-        artifacts.update(session,true);
-        if(event.diffs)workbench.updateChanges(session,event.files.length ? run.id : undefined);
+        workbench.filesChanged?.(event);
+        navigation?.filesChanged(event);
+        const reveal=event.files.length && !conversation.parentElement?.matches('.has-navigation-page, .page-only');
+        artifacts.update(session,true,reveal ? run.id : undefined);
       }
       if(event.type==='queued')setRunStatus(execution,`排队中，前面还有 ${event.ahead} 个任务`);
       else if(event.type==='started'){run.status='running';setRunStatus(execution,'正在处理任务…');}
@@ -1076,9 +1108,13 @@ export function apply(ctx) {
   function setWorkdir(path) {
     workdir.value=path;
     showWorkdir();
-    workbench.setWorkdir(workdir.value.trim());
+    syncWorkbench();
   }
-  const syncWorkbench = () => workbench.setWorkdir(workdir.value.trim());
+  function syncWorkbench() {
+    const path = workdir.value.trim();
+    workbench.setWorkdir(path);
+    navigation?.workdirChanged(path);
+  }
   workdir.addEventListener('input',showWorkdir);
   workdir.addEventListener('change',syncWorkbench);
   ctx.onDispose(()=>workdir.removeEventListener('change',syncWorkbench));

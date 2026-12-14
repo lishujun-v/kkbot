@@ -78,7 +78,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
     sockets = set()
     detach_scope = None
 
-    async def execute(prompt, history, model, workdir, emit, run_id=None, *, execution_mode='safe', approval=None, agent_mode='react', ask_user=None, resume_plan=None, controls=None, task_mode=DEFAULT_TASK_MODE, resume_workflow=None, browser_preview=None, checkpoint=None):
+    async def execute(prompt, history, model, workdir, emit, run_id=None, *, execution_mode='safe', approval=None, agent_mode='react', ask_user=None, resume_plan=None, controls=None, task_mode=DEFAULT_TASK_MODE, resume_workflow=None, browser_preview=None, checkpoint=None, capture_changes=False):
         app_publish_directory = None if checkpoint is not None and task_mode == 'code' else apps_directory
 
         async def run(publish):
@@ -101,7 +101,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
             else:
                 emit(event)
 
-        async with artifacts.track(workdir, emit, include_diffs=task_mode == 'code'):
+        async with artifacts.track(workdir, emit, include_diffs=capture_changes or task_mode == 'code'):
             await run(publish)
         if terminal_event is not None:
             emit(terminal_event)
@@ -470,6 +470,12 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                     background = ''
                     if 'kkapps' in data:
                         raise ValueError('KKApps 应用对话已停用')
+                    workspace_chat = 'workspace_context' in data
+                    page_chat = 'page_context' in data
+                    if page_chat and (workspace_chat or 'creation' in data):
+                        raise ValueError('不能同时指定多个页面背景')
+                    if workspace_chat and 'creation' in data:
+                        raise ValueError('不能同时指定工作空间和创作项目')
                     if 'creation' in data:
                         if request.headers.get('Origin') != f'{request.scheme}://{request.host}':
                             raise ValueError('创作对话需要同源宿主')
@@ -480,7 +486,14 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                         raise ValueError('请在创作中心打开项目后发送')
                     elif session_id and session_id.startswith(EVOLUTION_SESSION_PREFIX):
                         raise ValueError('请在自我进化页面管理此任务')
-                    processor.submit(background=background, run_id=run_id, session_id=session_id, prompt=prompt, history=history,
+                    elif workspace_chat or page_chat:
+                        if request.headers.get('Origin') != f'{request.scheme}://{request.host}':
+                            raise ValueError('工作空间对话需要同源宿主')
+                        background = await asyncio.to_thread(
+                            app_scope.get_service('web.workbench').context, workdir,
+                            data['page_context' if page_chat else 'workspace_context'], page=page_chat)
+                    processor.submit(background=background, capture_changes=workspace_chat,
+                                     run_id=run_id, session_id=session_id, prompt=prompt, history=history,
                                      model=model, workdir=workdir, model_id=model_id,
                                      execution_mode=data.get('execution_mode', 'safe'), agent_mode=data.get('agent_mode', 'react'),
                                      reasoning_effort=effort, connection_lane=connection_lane,

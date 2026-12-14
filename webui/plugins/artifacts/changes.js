@@ -1,4 +1,4 @@
-import {element, icon} from './dom.js';
+import {element, icon} from '../workbench/dom.js';
 
 const labels = {added: '新增', modified: '修改', deleted: '删除'};
 const kinds = {'+': 'added', '-': 'deleted', '@': 'hunk', '\\': 'note'};
@@ -73,7 +73,7 @@ export function changesPane() {
     heading.textContent = entry ? `${entry.event.files.length} 个文件改动` : '文件改动';
     heading.title = entry?.event.workdir || entry?.run.workdir || '';
     if (!entry) {
-      list.append(element('p', 'change-note', '本会话暂无代码模式的改动记录。'));
+      list.append(element('p', 'change-note', '本会话暂无文件改动记录。'));
       return;
     }
     select.value = selected;
@@ -84,10 +84,10 @@ export function changesPane() {
   }
 
   select.onchange = () => show(select.value);
-  return {pane, update(session, revealRunId) {
+  return {pane, update(session, revealRunId, entries = changeRuns(session)) {
     if (sessionId !== session?.id) selected = undefined;
     sessionId = session?.id;
-    runs = changeRuns(session);
+    runs = entries;
     select.replaceChildren(...runs.map(({run}, index) => {
       const title = run.prompt?.trim().replace(/\s+/g, ' ').slice(0, 48);
       const option = element('option', '', title || '第 '+(runs.length-index)+' 轮改动');

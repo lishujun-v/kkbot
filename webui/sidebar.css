@@ -147,10 +147,10 @@
   opacity: 1;
   transform: translateY(-50%) scaleY(1);
 }
-.workspace.has-navigation-page > :not(.navigation-page),
+.workspace.has-navigation-page > :not(.page-dock),
 .workspace.has-navigation-page > #composer,
-.workspace > .navigation-page[hidden] { display: none; }
-.workspace > .navigation-page {
+.page-dock > .navigation-page[hidden] { display: none; }
+.page-dock > .navigation-page {
   display: flex;
   flex: 1;
   flex-direction: column;

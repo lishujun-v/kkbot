@@ -214,15 +214,19 @@ class SessionStore:
                 break
         return None
 
-    def workspace_file(self, session_id, run_id, path):
+    def workspace_files(self, session_id, run_id):
         row = self.db.execute(
             "SELECT runs.workdir, events.data FROM runs JOIN events ON events.run_id=runs.id "
             "WHERE runs.session_id=? AND runs.id=? AND json_extract(events.data, '$.type')='workspace_files' "
             "ORDER BY events.seq DESC LIMIT 1", (session_id, run_id)).fetchone()
         if row:
-            for record in json.loads(row[1])['files']:
-                if record['path'] == path and record.get('version'):
-                    return row[0], record
+            return row[0], {item['path']: item for item in json.loads(row[1])['files'] if item.get('version')}
+        raise KeyError('文件不在任务记录中')
+
+    def workspace_file(self, session_id, run_id, path):
+        workdir, files = self.workspace_files(session_id, run_id)
+        if path in files:
+            return workdir, files[path]
         raise KeyError('文件不在任务记录中')
 
     def history_before(self, session_id, run_id, limit=None):
