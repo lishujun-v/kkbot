@@ -1,30 +1,14 @@
 """Bounded, read-only workspace navigation without following links."""
-import json
 import os
 import stat
 from contextlib import contextmanager
 
-from ..artifacts.http import IMAGE_TYPES, PREVIEW_LIMIT
-from ..artifacts.presentation_preview import PRESENTATION_LIMIT, PRESENTATION_TYPES, presentation_pdf
-from .html_preview import HTMLPreview
+from ..artifacts.presentation_preview import presentation_pdf
+from ..artifacts.preview import DOCUMENT_LIMIT, MEDIA_LIMIT, PreviewTooLarge, read_preview
 
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 MAX_ENTRIES = 1000
 MAX_SCAN = 10000
-DOCUMENT_LIMIT = 16 * 1024 * 1024
-MEDIA_LIMIT = 32 * 1024 * 1024
-MEDIA_TYPES = {
-    '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac',
-    '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.oga': 'audio/ogg', '.opus': 'audio/ogg',
-    '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm',
-    '.ogg': 'audio/ogg', '.ogv': 'video/ogg', '.mov': 'video/quicktime',
-}
-
-
-class PreviewTooLarge(ValueError):
-    def __init__(self, limit):
-        self.limit = limit
-        super().__init__(f'文件超过 {limit // (1024 * 1024)} MB 预览上限')
 
 
 def visible(name):
@@ -87,49 +71,15 @@ class WorkspaceFiles:
         if not relative:
             raise ValueError('请选择一个文件')
         target = self.target(root, relative)
-        suffix = target.suffix.lower()
-        if suffix in PRESENTATION_TYPES:
-            if max_bytes is not None:
-                return None, None, 415
-            limit = PRESENTATION_LIMIT
-        elif suffix == '.pdf':
-            limit = DOCUMENT_LIMIT
-        else:
-            limit = MEDIA_LIMIT if suffix in MEDIA_TYPES else PREVIEW_LIMIT
-        if max_bytes is not None:
-            limit = min(limit, max_bytes)
+
+        def read_asset(path, budget):
+            return self.preview(root, path, max_bytes=budget)
+
         with open_directory(target.parent) as parent:
             fd = os.open(target.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
         with os.fdopen(fd, 'rb') as file:
             info = os.fstat(file.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise FileNotFoundError
-            if info.st_size > limit:
-                raise PreviewTooLarge(limit)
-            data = file.read(limit + 1)
-        if len(data) > limit:
-            raise PreviewTooLarge(limit)
-        if suffix in PRESENTATION_TYPES:
-            return presentation_pdf(data, suffix), 'application/pdf', 200
-        if suffix == '.pdf':
-            return (data, 'application/pdf', 200) if data.startswith(b'%PDF-') else (None, None, 415)
-        mime = IMAGE_TYPES.get(suffix) or MEDIA_TYPES.get(suffix)
-        if suffix == '.svg':
-            mime = 'image/svg+xml'
-        if mime:
-            return data, mime, 200
-        if b'\0' not in data:
-            try:
-                text = data.decode('utf-8-sig')
-            except UnicodeDecodeError:
-                pass
-            else:
-                if embed_assets and suffix in {'.html', '.htm', '.xhtml'}:
-                    renderer = HTMLPreview(relative, lambda path, budget: self.preview(root, path, max_bytes=budget))
-                    rendered = renderer.render(text)
-                    document = {'source': text}
-                    if rendered != text:
-                        document['html'] = rendered
-                    return json.dumps(document, ensure_ascii=False).encode('utf-8'), 'application/json', 200
-                return data, 'text/plain', 200
-        return None, None, 415
+            return read_preview(file, info.st_size, relative, max_bytes=max_bytes, convert=presentation_pdf,
+                                read_asset=read_asset if embed_assets else None)

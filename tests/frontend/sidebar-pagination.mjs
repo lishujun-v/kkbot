@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {apply} from '../../webui/plugins/chat/main.js';
 class Element {
+  dispatchEvent(){}
   constructor(){this.children=[];this.selectors=new Map();this.value='';this.style={};this.className='';this.textContent='';this.options=[];this.selectedOptions=[];this.dataset={};}
   before(){} after(){} append(...nodes){this.children.push(...nodes);} replaceChildren(...nodes){this.children=nodes;} setAttribute(k,v){this[k]=v;}
   getAttribute(k){return this[k];} cloneNode(){return new Element();}
@@ -11,7 +12,7 @@ for(const id of ['task-mode','execution-mode'])get(id).parentElement=new Element
 globalThis.document={body:new Element(),createElement:()=>new Element(),addEventListener(){},removeEventListener(){}};
 globalThis.fetch=async()=>({ok:true,json:async()=>({workspace:'/workspace',directories:[]})});globalThis.Option=class {};
 const chats=[...Array.from({length:23},(_,i)=>({id:`n${i}`,title:`normal ${i}`})),...Array.from({length:12},(_,i)=>({id:`p${i}`,title:`project ${i}`,project_id:'p'}))];
-const services={dom:{byId:get,escapeHTML:String},flow:{hide(){},start(){},event(){}},models:{load:async()=>{}},preferences:{getSendKey:()=> 'enter'},sessions:{list:async query=>chats.filter(chat=>chat.title.includes(query))},projects:{list:async()=>[{id:'p',name:'项目 A',path:'/p'}]},'message.renderer':{render:()=>''},trajectory:{hide(){}},'task.artifacts':{attach:()=>({update(){}})},workbench:{attach:()=>({setWorkdir(){},close(){},updateChanges(){}})}};
+const services={dom:{byId:get,escapeHTML:String},flow:{hide(){},start(){},event(){}},models:{load:async()=>{}},preferences:{getSendKey:()=> 'enter'},sessions:{list:async query=>chats.filter(chat=>chat.title.includes(query))},projects:{list:async()=>[{id:'p',name:'项目 A',path:'/p'}]},'message.renderer':{render:()=>''},trajectory:{hide(){}},'task.artifacts':{attach:()=>({update(){}})},workbench:{attach:()=>({setWorkdir(){},close(){}})}};
 services['kkapps.preview']={attach:()=>({dispose(){},cancelRun(){}})};
 services['plan.view']={attach:()=>({update(){}})};
 apply({get:name=>services[name],provide:(name, service)=>{services[name]=service;},onDispose(){}});await new Promise(resolve=>setTimeout(resolve,0));

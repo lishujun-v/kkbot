@@ -20,6 +20,23 @@ function glyph(name) {
   return svg;
 }
 
+function readView(frame, snapshot) {
+  if (!frame?.contentWindow) return snapshot;
+  const {port1, port2} = new MessageChannel();
+  return new Promise(resolve => {
+    const finish = view => {
+      clearTimeout(timeout);
+      port1.close();
+      resolve({...snapshot, view});
+    };
+    const timeout = setTimeout(() => finish(), 200);
+    port1.onmessage = event => finish(typeof event.data === 'string' ? event.data.slice(0, 3200) : undefined);
+    // The opaque sandbox requires '*'. Only an empty request and one reply port cross the boundary.
+    try { frame.contentWindow.postMessage('kkapps.view.v1', '*', [port2]); }
+    catch { finish(); }
+  });
+}
+
 export function apply(ctx) {
   const navigation = ctx.get('navigation.ui');
   const panel = element('section', 'rail-page kkapps-page');
@@ -46,7 +63,7 @@ export function apply(ctx) {
 
   const listeners = new AbortController();
   let request;
-  let routeKey;
+  let routeKey, snapshot;
   let tooltipTimer;
 
   function hideTooltip() {
@@ -149,6 +166,7 @@ export function apply(ctx) {
     const key = page === 'kkapps' ? location.hash : null;
     if (!force && key === routeKey) return;
     routeKey = key;
+    snapshot = undefined;
     request?.abort();
     hideTooltip();
     content.replaceChildren();
@@ -166,6 +184,7 @@ export function apply(ctx) {
       if (controller.signal.aborted) return;
       status.textContent = '';
       if (!appID) {
+        snapshot = {apps: catalog.apps.slice(0, 50).map(({id, name, category}) => ({id, name, category}))};
         showCatalog(catalog);
         return;
       }
@@ -174,6 +193,8 @@ export function apply(ctx) {
         status.textContent = '这个应用不可用，请返回应用广场检查。';
         return;
       }
+      const {id, name, description, category, version, entry_url} = app;
+      snapshot = {app: {id, name, description, category, version, entry_url}};
       title.textContent = app.name;
       content.append(appFrame(app));
     } catch (error) {
@@ -192,7 +213,7 @@ export function apply(ctx) {
     if (event.key === 'Escape') hideTooltip();
   }, eventOptions);
   window.addEventListener('hashchange', () => route(), eventOptions);
-  ctx.onDispose(navigation.register({id: 'kkapps', panel}));
+  ctx.onDispose(navigation.register({id: 'kkapps', panel, context: () => readView(content.querySelector('iframe'), snapshot)}));
   ctx.onDispose(() => { hideTooltip(); listeners.abort(); request?.abort(); });
   route();
 }

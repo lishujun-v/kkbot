@@ -5,12 +5,19 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from .presentation_preview import PRESENTATION_LIMIT, PRESENTATION_TYPES, PresentationPreviewError, presentation_pdf
+from .presentation_preview import PresentationPreviewError
+from .preview import PreviewTooLarge, read_preview
 
-IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-               '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.bmp': 'image/bmp'}
-PREVIEW_LIMIT = 2 * 1024 * 1024
-PREVIEW_TEXT_SAMPLE = 8192
+
+def recorded_preview(artifacts, workdir, records, path, embed):
+    def read_asset(relative, budget):
+        if relative not in records:
+            return None, None, 404
+        with artifacts.open_file(workdir, records[relative]) as (stream, size):
+            return read_preview(stream, size, relative, max_bytes=budget)
+
+    with artifacts.open_file(workdir, records[path]) as (stream, size):
+        return read_preview(stream, size, path, read_asset=read_asset if embed else None)
 
 
 async def serve_file(request, artifacts, sessions, resolve_workspace):
@@ -18,8 +25,8 @@ async def serve_file(request, artifacts, sessions, resolve_workspace):
         path = request.query.get('path', '')
         if not path or len(path) > 1024:
             raise KeyError
-        workdir, record = sessions.workspace_file(request.match_info['session_id'],
-                                                  request.match_info['run_id'], path)
+        workdir, records = sessions.workspace_files(request.match_info['session_id'], request.match_info['run_id'])
+        record = records[path]
         if not workdir:
             raise KeyError
         recorded_directory = workdir
@@ -32,37 +39,22 @@ async def serve_file(request, artifacts, sessions, resolve_workspace):
     headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
                'Content-Security-Policy': "default-src 'none'; sandbox"}
     response = None
-    suffix = PurePosixPath(path).suffix.lower()
     try:
+        if request.query.get('preview') == '1':
+            if request.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
+                raise web.HTTPForbidden()
+            try:
+                body, mime, status = await asyncio.to_thread(
+                    recorded_preview, artifacts, workdir, records, path, request.query.get('assets') == '1')
+            except PreviewTooLarge as error:
+                return web.json_response({'error': f'{error}，请下载查看'}, status=413, headers=headers)
+            except PresentationPreviewError as error:
+                return web.json_response({'error': str(error)}, status=error.status, headers=headers)
+            if status == 415:
+                return web.json_response({'error': '此格式请下载后查看'}, status=status, headers=headers)
+            return web.Response(body=body, content_type=mime, headers=headers,
+                                charset='utf-8' if mime == 'text/plain' else None)
         with artifacts.open_file(workdir, record) as (stream, size):
-            if request.query.get('preview') == '1':
-                if suffix in PRESENTATION_TYPES:
-                    if request.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
-                        raise web.HTTPForbidden()
-                    if size > PRESENTATION_LIMIT:
-                        return web.json_response({'error': '演示文稿超过 16 MB，请下载查看'}, status=413)
-                    data = stream.read(PRESENTATION_LIMIT + 1)
-                    if len(data) > PRESENTATION_LIMIT:
-                        return web.json_response({'error': '演示文稿超过 16 MB，请下载查看'}, status=413)
-                    try:
-                        pdf = await asyncio.to_thread(presentation_pdf, data, suffix)
-                    except PresentationPreviewError as error:
-                        return web.json_response({'error': str(error)}, status=error.status, headers=headers)
-                    return web.Response(body=pdf, content_type='application/pdf', headers=headers)
-                if size > PREVIEW_LIMIT:
-                    return web.json_response({'error': '文件超过 2 MB，请下载查看'}, status=413)
-                mime = IMAGE_TYPES.get(suffix)
-                data = stream.read(PREVIEW_LIMIT + 1)
-                if len(data) > PREVIEW_LIMIT:
-                    return web.json_response({'error': '文件超过 2 MB，请下载查看'}, status=413)
-                if mime:
-                    return web.Response(body=data, content_type=mime, headers=headers)
-                if b'\x00' not in data[:PREVIEW_TEXT_SAMPLE]:
-                    try:
-                        return web.Response(text=data.decode('utf-8'), content_type='text/plain', headers=headers)
-                    except UnicodeDecodeError:
-                        pass
-                return web.json_response({'error': '此格式请下载后查看'}, status=415)
             headers['Content-Type'] = 'application/octet-stream'
             filename = quote(PurePosixPath(path).name, safe='')
             headers['Content-Disposition'] = "attachment; filename*=UTF-8''" + filename

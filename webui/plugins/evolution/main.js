@@ -689,6 +689,20 @@ export function apply(ctx) {
     }
   }
   ctx.onDispose(nav.register({id: 'evolution', panel,
+    context() {
+      const task = record?.task;
+      if (!task || task.id !== selected || (!compactDetail && panel.clientWidth <= 760)) {
+        return {queue: board?.tasks.slice(0, 40).map(({id, title, status}) => ({id, title, status}))};
+      }
+      const {id, title, status, prompt, criteria, directory, branch, message} = task;
+      const attempt = getAttempt()?.id;
+      const revision = record.versions.find(item => item.number === version);
+      return {tab, task: {id, title, status, directory, branch, message, prompt, criteria},
+        version: revision && {number: revision.number, summary: revision.summary},
+        goals: record.goals.map(({title, description, criteria}) => ({title, description, criteria})),
+        stages: record.stages.filter(stage => stage.attempt === attempt)
+          .map(({name, status, content}) => ({name, status, content: content?.slice(0, 2000)}))};
+    },
     enter() {
       visible = true;
       routeChanged();

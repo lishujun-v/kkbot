@@ -121,13 +121,14 @@ export function apply(ctx) {
   const browser = fileBrowser(renderer, reference => {
     const added = references.add(reference);
     if (added) {
-      navigation.open('home');
+      navigation.showChat();
       ctx.get('dom').byId('prompt').focus();
     }
     return added;
   });
   panel.append(header, tabs, workspace, browser.pane);
 
+  let fileRoot;
   let tab = 'knowledge', view = 'graph', active = false;
   let focus = null, displayed = null, overview = null;
   let entries = [], nextAfter = null;
@@ -150,7 +151,8 @@ export function apply(ctx) {
     tab = next;
     showModes();
     if (tab === 'files') {
-      browser.setWorkdir(workdir.value.trim());
+      fileRoot = workdir.value.trim();
+      browser.setWorkdir(fileRoot);
       browser.load();
     } else if (!overview) loadOverview();
   }
@@ -389,6 +391,17 @@ export function apply(ctx) {
   ctx.onDispose(() => { leave(); browser.dispose(); graph.dispose(); });
   ctx.onDispose(navigation.register({
     id: 'materials', panel,
+    workdirChanged(path) {
+      if (tab === 'files' && path !== fileRoot) openTab('files');
+    },
+    filesChanged: browser.filesChanged,
+    context(path) {
+      if (tab === 'files') return {tab, files: path === fileRoot ? browser.context() : undefined};
+      const selected = displayed?.node.id === focus ? displayed : null;
+      return {tab, view, search: input.value, category: category.value, project: project.value,
+        node: selected?.node, related: selected?.entries.slice(0, 16).map(({id, relation, preview}) => ({id, relation, preview})),
+        results: view === 'list' ? entries.slice(0, 20).map(({id, preview}) => ({id, preview})) : undefined};
+    },
     enter() {
       if (active) return;
       active = true;

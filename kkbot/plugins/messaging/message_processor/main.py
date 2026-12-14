@@ -137,7 +137,7 @@ class MessageProcessor:
 
     def submit(self, *, run_id, session_id, prompt, history, model, workdir, model_id=None,
                execution_mode='safe', agent_mode='react', reasoning_effort=None, connection_lane=None,
-               on_admitted=None, file_references=(), background='', live_settings=False, task_mode=DEFAULT_TASK_MODE, browser_preview=None):
+               on_admitted=None, file_references=(), background='', capture_changes=False, live_settings=False, task_mode=DEFAULT_TASK_MODE, browser_preview=None):
         validate_task_mode(task_mode)
         if run_id in self.inbox.ids:
             raise ValueError('任务 ID 重复')
@@ -161,6 +161,8 @@ class MessageProcessor:
                     history = self.sessions.history_before(item.session_id, item.run_id)
                 emit = lambda event: self.emit(item.run_id, event)
                 options = {}
+                if capture_changes:
+                    options["capture_changes"] = True
                 if browser_preview is not None:
                     options['browser_preview'] = browser_preview
                 if live_settings:

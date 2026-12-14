@@ -146,7 +146,7 @@ function editor(project, catalog, ctx, signal) {
   }
   toggle.onclick = () => toggleAgent(agent.pane.hidden);
   agent.close.onclick = () => { toggleAgent(false); toggle.focus(); };
-  toggleAgent(false);
+  toggleAgent(!narrow.matches);
   show('notes');
   body.append(agent.pane, bar, notes);
   page.append(body);
@@ -241,7 +241,7 @@ export function apply(ctx) {
     }
   };
 
-  const showProjects = createGallery(gallery, editors, newProject);
+  const projects = createGallery(gallery, editors, newProject);
 
   async function route() {
     const [destination, id] = location.hash.slice(1).split('/');
@@ -277,7 +277,7 @@ export function apply(ctx) {
         add.disabled = false;
       }
       if (!id) {
-        showProjects(catalog);
+        projects.show(catalog);
       } else {
         let view = editors.get(id);
         if (!view) {
@@ -306,7 +306,10 @@ export function apply(ctx) {
       event.returnValue = '';
     }
   }, {signal});
-  ctx.onDispose(navigation.register({id: 'creation', panel}));
+  ctx.onDispose(navigation.register({id: 'creation', panel,
+    ownChat: () => Boolean(location.hash.split('/')[1]),
+    context: projects.context,
+  }));
   ctx.onDispose(() => listeners.abort());
   route();
 }

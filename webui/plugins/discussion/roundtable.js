@@ -286,5 +286,10 @@ export function createRoundtable(initial, render, onResume) {
     return `第 ${state.round} 轮，${label}`;
   }
 
-  return {root, update};
+  return {root, update, context() {
+    const {id, topic, goal, status, round, verdict, conclusions, participants} = state;
+    return {id, topic, goal, status, round, selected: selected ?? '法官',
+      current: selected === null ? verdict : conclusions[selected],
+      participants: participants.map(person => person.name), verdict, conclusions};
+  }};
 }

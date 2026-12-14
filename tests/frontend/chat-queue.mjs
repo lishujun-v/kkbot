@@ -60,7 +60,7 @@ globalThis.fetch=async()=>({ok:true,json:async()=>({workspace:'/workspace',direc
 globalThis.WebSocket=class { static OPEN=1; constructor(){this.readyState=0;globalThis.testSocket=this;} send(data){this.sent=JSON.parse(data);} };
 globalThis.requestAnimationFrame=callback=>callback();
 const revealedDiffs=[];
-const services={dom:{byId:get,escapeHTML:s=>String(s)},flow:{hide(){},start(){},event(){}},models:{load:async()=>{}},preferences:{getSendKey:()=> 'enter'},sessions:{list:async()=>[]},projects:{list:async()=>[]},'message.renderer':{render:()=>''},trajectory:{open(){}},'task.artifacts':{attach:()=>({update(){},renderDelivery(){}})},workbench:{attach:()=>({setWorkdir(){},close(){},updateChanges(session,id){if(id)revealedDiffs.push([session.id,id]);}})}};
+const services={dom:{byId:get,escapeHTML:s=>String(s)},flow:{hide(){},start(){},event(){}},models:{load:async()=>{}},preferences:{getSendKey:()=> 'enter'},sessions:{list:async()=>[]},projects:{list:async()=>[]},'message.renderer':{render:()=>''},trajectory:{open(){}},'task.artifacts':{attach:()=>({update(session,force,id){if(id)revealedDiffs.push([session.id,id]);},renderDelivery(){}})},workbench:{attach:()=>({setWorkdir(){},close(){}})}};
 services['kkapps.preview']={attach:()=>({dispose(){},cancelRun(){}})};
 services['plan.view']={attach:()=>({update(){}})};
 let selectedEffort='high';
@@ -69,7 +69,8 @@ apply({get:name=>services[name],provide:(name, service)=>{services[name]=service
 const queue=inserted.find(node=>node.className==='pending-list');
 assert.ok(queue, 'queue is mounted');
 assert.equal(queue.hidden,true,'an empty queue must be hidden on initial load');
-get('task-mode').value='code';
+assert.equal(get('task-mode').value,'code');
+assert.equal(get('execution-mode').value,'auto');
 get('prompt').value='first';get('composer').onsubmit({preventDefault(){}});
 selectedEffort='low';
 get('task-mode').value='research';
@@ -92,6 +93,7 @@ globalThis.performance={now:()=>clock};
 const socket=globalThis.testSocket;socket.readyState=1;socket.onopen();
 assert.equal(socket.sent.reasoning_effort,'high','a submitted task keeps its selected effort');
 assert.equal(socket.sent.task_mode,'code','a submitted task keeps its selected task mode');
+assert.equal(socket.sent.execution_mode,'auto');
 assert.ok(!Object.hasOwn(socket.sent,'agent_mode'),'the Agent chooses its execution strategy');
 const emit=(event,runId=socket.sent.run_id)=>socket.onmessage({data:JSON.stringify({...event,run_id:runId})});
 const meta=inserted.find(node=>node.className==='composer-meta');
@@ -186,7 +188,11 @@ const rememberRun=title=>{
 submit('next turn');
 assert.equal(messages()[1],previousReply,'streaming a new turn preserves the previous message');
 emit({type:'cancelled'});
+get('task-mode').value='research';
+get('execution-mode').value='safe';
 get('new-chat').onclick();
+assert.equal(get('task-mode').value,'code');
+assert.equal(get('execution-mode').value,'auto');
 submit('task A');
 const a=rememberRun('Session A');
 submit('follow-up A');
@@ -236,7 +242,13 @@ emit({type:'response',content:'finished follow-up'},followup.run_id);
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(row(a.session_id).children.some(node=>node.className==='history-running'),false);
 
+services.sessions.get=async id=>({id,runs:[{
+  prompt:'历史任务',status:'completed',task_mode:'research',
+  events:[{type:'started',execution_mode:'safe'},{type:'response',content:'历史回复'}],
+}]});
 await row(a.session_id).children[0].onclick();
+assert.equal(get('task-mode').value,'research');
+assert.equal(get('execution-mode').value,'safe');
 const finalReply='## 最终回复\n\n完整内容';
 submit('test copy');
 emit({type:'started'});

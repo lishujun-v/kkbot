@@ -520,6 +520,11 @@
       });
       document.querySelector("#dailySummaryMeta").textContent="内容自动保存";
     }
+    window.boardContext = () => {
+      const date = dateKey(selectedDate);
+      const data = JSON.stringify({date, day: state.days[date]});
+      return data.length > 12000 ? data.slice(0, 11980) + '…（看板已截断）' : data;
+    };
     function render(){
       formatDate();
       const tasks=tasksForDay();
@@ -733,8 +738,19 @@
     let summarySaveTimer=null;
     function queueSummarySave(){
       clearTimeout(summarySaveTimer);
-      summarySaveTimer=setTimeout(()=>saveState(false),450);
+      summarySaveTimer=setTimeout(flushSummary,450);
     }
+    function flushSummary(){
+      if(summarySaveTimer===null)return;
+      clearTimeout(summarySaveTimer);
+      summarySaveTimer=null;
+      saveState(false);
+    }
+    window.flushBoard = async () => {
+      flushSummary();
+      const saved=await saveQueue;
+      return saved!==false;
+    };
     document.querySelectorAll("[data-summary-field]").forEach(textarea=>{
       textarea.addEventListener("input",event=>{
         const target=event.currentTarget;
@@ -743,10 +759,7 @@
         queueSummarySave();
         requestAnimationFrame(updateProjectStage);
       });
-      textarea.addEventListener("blur",async()=>{
-        clearTimeout(summarySaveTimer);
-        await saveState(false);
-      });
+      textarea.addEventListener("blur",flushSummary);
     });
 
     let resizeState=null;

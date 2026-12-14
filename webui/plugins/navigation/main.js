@@ -1,3 +1,4 @@
+import {createDock} from './dock.js';
 import {setupSidebar} from './resizer.js';
 
 export const name = 'navigation';
@@ -10,7 +11,21 @@ export function apply(ctx) {
   const entries = new Map();
   const listeners = new AbortController();
   const sidebar = setupSidebar($);
+  const dock = createDock(workspace);
   let active;
+
+  function pageContext(path) {
+    const entry = entries.get(active);
+    if (!entry?.panel || entry.ownChat?.() || entry.loading) return;
+    const page = active;
+    function capture({files, ...data} = {}) {
+      const snapshot = JSON.stringify(data);
+      const excerpt = snapshot.slice(0, 12000).replace(/[\uD800-\uDBFF]$/, '');
+      return {page, files, snapshot: excerpt, truncated: snapshot.length > excerpt.length};
+    }
+    const state = entry.context?.(path);
+    return state?.then ? state.then(capture) : capture(state);
+  }
 
   function routeId() {
     const id = location.hash.slice(1).split('/', 1)[0];
@@ -22,14 +37,17 @@ export function apply(ctx) {
     const changed = active !== next;
     if (changed) entries.get(active)?.leave?.();
     active = next;
-    workspace.classList.toggle('has-navigation-page', active !== 'home');
+    const entry = entries.get(active);
+    const ownChat = entry?.ownChat?.();
+    dock.show(entry?.panel ? entry : null, ownChat);
+    workspace.classList.toggle('has-navigation-page', Boolean(ownChat));
     for (const [id, entry] of entries) {
       const current = id === active;
       if (current) entry.link.setAttribute('aria-current', 'page');
       else entry.link.removeAttribute('aria-current');
       if (entry.panel) entry.panel.hidden = !current;
     }
-    sidebar.setAvailable(active === 'home', entries.get(active)?.link);
+    sidebar.setAvailable(!ownChat, entry?.link);
     if (changed) entries.get(active)?.enter?.();
   }
 
@@ -42,15 +60,17 @@ export function apply(ctx) {
     sidebar.closeDrawer();
   }
 
-  function register({id, label, icon, panel, order = 100, enter, leave}) {
+  function register({id, label, icon, panel, order = 100, withChat = false, ...hooks}) {
+    const {enter, leave} = hooks;
     const slot = entries.get(id);
     if (slot?.loading) {
       slot.panel.replaceWith(panel);
       panel.classList.add('navigation-page');
       panel.tabIndex = -1;
       panel.hidden = active !== id;
-      Object.assign(slot, {panel, enter, leave, loading: false});
+      Object.assign(slot, hooks, {panel, loading: false});
       if (!panel.hidden) {
+        renderRoute();
         enter?.();
         if (document.activeElement === slot.link) panel.focus({preventScroll: true});
       }
@@ -72,7 +92,8 @@ export function apply(ctx) {
     link.onclick = event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      open(id);
+      if (withChat && active === id) enter?.();
+      else open(id);
       entries.get(id)?.panel?.focus({preventScroll: true});
     };
     const successor = [...list.children].find(item => Number(item.dataset.order) > order);
@@ -81,9 +102,9 @@ export function apply(ctx) {
     if (panel) {
       panel.classList.add('navigation-page');
       panel.tabIndex = -1;
-      workspace.append(panel);
+      dock.container.append(panel);
     }
-    entries.set(id, {link, panel, enter, leave});
+    entries.set(id, {link, panel, withChat, ...hooks});
     renderRoute();
     return () => {
       if (active === id) open('home');
@@ -137,10 +158,14 @@ export function apply(ctx) {
 
   window.addEventListener('hashchange', renderRoute, {signal: listeners.signal});
   document.addEventListener('click', event => {
+    if (active !== 'home' && !entries.get(active)?.ownChat?.() && event.target.closest('#new-chat, #chat-history')) {
+      dock.setChat(true);
+      return sidebar.closeDrawer();
+    }
     if (event.target.closest('#new-chat, #chat-history .history-item, [data-open-chat]')) open('home');
   }, {capture: true, signal: listeners.signal});
   ctx.onDispose(register({id: 'home', label: '首页', icon: 'house', order: 0}));
-  ctx.onDispose(() => { listeners.abort(); sidebar.dispose(); });
+  ctx.onDispose(() => { listeners.abort(); sidebar.dispose(); dock.dispose(); });
   function badge(id, count) {
     const link = entries.get(id)?.link;
     if (!link) return;
@@ -148,5 +173,8 @@ export function apply(ctx) {
     if (count > 0) link.setAttribute('aria-label', link.textContent + '，' + count + ' 项待处理');
     else link.removeAttribute('aria-label');
   }
-  ctx.provide('navigation.ui', {register, defer, open, badge});
+  ctx.provide('navigation.ui', {register, defer, open, badge, pageContext,
+    workdirChanged: path => entries.get(active)?.workdirChanged?.(path),
+    filesChanged: event => entries.get(active)?.filesChanged?.(event),
+    attachChat: dock.attach, showChat: () => dock.setChat(true)});
 }
