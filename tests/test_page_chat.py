@@ -71,7 +71,15 @@ def test_feature_page_chat(tmp_path):
                     assert not await dock.locator("header h1:visible, .plugins-header:visible").count()
                     assert await page.evaluate("""() => document.querySelector('#composer').getBoundingClientRect().right
                         <= document.querySelector('#page-dock').getBoundingClientRect().left""")
+                    assert await page.evaluate('''() => {
+                        const dock = document.querySelector('#page-dock').getBoundingClientRect();
+                        const bar = document.querySelector('.conversation-toolbar').getBoundingClientRect();
+                        const side = document.querySelector('.artifact-toggle').getBoundingClientRect();
+                        return bar.top === dock.top && bar.right <= dock.left && side.right <= dock.left;
+                    }''')
                     await toggle.click()
+                    assert not await page.locator('.conversation-toolbar').is_visible()
+                    assert await dock.get_by_role('button', name='展开 Agent 对话').is_visible()
                     assert not await page.locator('#composer').is_visible()
                     assert await dock.is_visible()
                     await toggle.click()

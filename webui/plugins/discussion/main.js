@@ -35,6 +35,8 @@ export function apply(ctx) {
     </div>`;
   ctx.onDispose(navigation.register({
     id: 'discussion', panel,
+    chatHost: () => panel.querySelector(location.hash === '#discussion'
+      ? '.discussion-directory-heading' : '.discussion-detail-view'),
     context: () => detail.hidden
       ? {discussions: summaries.slice(0, 40).map(({id, topic, status}) => ({id, topic, status}))}
       : roundtable?.context(),

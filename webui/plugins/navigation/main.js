@@ -16,14 +16,14 @@ export function apply(ctx) {
 
   function pageContext(path) {
     const entry = entries.get(active);
-    if (!entry?.panel || entry.ownChat?.() || entry.loading) return;
+    if (!entry?.context || entry.ownChat?.() || entry.loading) return;
     const page = active;
     function capture({files, ...data} = {}) {
       const snapshot = JSON.stringify(data);
       const excerpt = snapshot.slice(0, 12000).replace(/[\uD800-\uDBFF]$/, '');
       return {page, files, snapshot: excerpt, truncated: snapshot.length > excerpt.length};
     }
-    const state = entry.context?.(path);
+    const state = entry.context(path);
     return state?.then ? state.then(capture) : capture(state);
   }
 
@@ -92,7 +92,7 @@ export function apply(ctx) {
     link.onclick = event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      if (withChat && active === id) enter?.();
+      if (withChat && active === id) { dock.reveal(); enter?.(); }
       else open(id);
       entries.get(id)?.panel?.focus({preventScroll: true});
     };

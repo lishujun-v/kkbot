@@ -298,6 +298,7 @@ export function apply(ctx) {
   }, {signal});
   ctx.onDispose(navigation.register({id: 'creation', panel,
     ownChat: () => Boolean(location.hash.split('/')[1]),
+    chatHost: () => gallery.querySelector('.creation-categories'),
     context: projects.context,
   }));
   ctx.onDispose(() => listeners.abort());

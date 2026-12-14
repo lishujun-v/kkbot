@@ -180,10 +180,9 @@ export function apply(ctx) {
       browsing = true;
     }
 
-    let restorePanel;
     function setOpen(open, focus = false) {
       if (panel.hidden === !open) return;
-      if (open) restorePanel = onOpen();
+      if (open) onOpen();
       else {
         pauseMedia(activeTab);
         geometry.endDrag();
@@ -197,9 +196,6 @@ export function apply(ctx) {
       if (open) {
         geometry.align();
         render();
-      } else {
-        restorePanel?.();
-        restorePanel = undefined;
       }
       if (focus) {
         if (open) showCurrent(true);
@@ -443,7 +439,7 @@ export function apply(ctx) {
           revealDiff = revealRunId;
           history.open = false;
           list.scrollTop = 0;
-          if (panel.hidden) return setOpen(true);
+          if (panel.hidden && !workspace.classList.contains('page-only')) return setOpen(true);
         }
         render();
       },

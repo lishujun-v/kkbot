@@ -173,7 +173,7 @@
 }
 .rail-page > .rail-page-heading { min-height: 52px; }
 .rail-page > .rail-page-heading > button { flex: none; }
-.schedule-status { margin: 6px 0; }
+.schedule-status { margin: 6px auto 6px 0; }
 .rail-page-heading h1 { margin: 0; font-size: 20px; font-weight: 650; }
 .rail-page-action {
   display: inline-flex;

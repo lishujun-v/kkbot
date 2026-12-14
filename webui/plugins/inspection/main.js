@@ -9,6 +9,7 @@ const navigation = ctx.get('navigation.ui');
 ctx.provide('inspection.ui', {open: () => navigation.open('plugins')});
 ctx.onDispose(navigation.register({
   id: 'plugins', label: '插件', icon: 'puzzle', order: 30, panel: $('plugins-page'), enter: refreshPlugins,
+  chatHost: () => $('plugins-page').querySelector('.plugin-flow-bar'),
   context() {
     const plugins = pluginGraph?.plugins ?? [];
     const selected = plugins.find(item => item.id === selectedPlugin);

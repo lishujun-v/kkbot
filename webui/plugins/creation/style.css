@@ -39,6 +39,7 @@
   flex-wrap: wrap;
 }
 .creation-toolbar { margin-bottom: 12px; gap: 8px; }
+.creation-categories { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .creation-filters { gap: 3px; }
 .creation-filters button { border-color: transparent; color: var(--app-muted); padding: 7px 8px; }
 .creation-filters button[aria-pressed=true], .creation-toolbar label {
@@ -52,7 +53,8 @@
 @container page (max-width: 540px) {
   .creation-heading-actions { flex-basis: 100%; }
   .creation-toolbar label { max-width: none; }
-  .creation-filters { width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .creation-categories { width: 100%; }
+  .creation-filters { flex-wrap: nowrap; overflow-x: auto; }
   .creation-filters button { flex: none; padding-inline: 6px; }
 }
 .creation-projects {

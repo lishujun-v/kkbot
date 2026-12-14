@@ -1,5 +1,5 @@
 .kkapps-page { position: relative; }
-.kkapps-heading-start { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kkapps-heading-start { margin-inline-end: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .kkapps-heading-start h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kkapps-heading-start button { flex: none; }
 .kkapps-heading-start button[hidden] { display: none; }

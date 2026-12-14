@@ -11,7 +11,9 @@ export function createGallery(gallery, editors, newProject, add) {
   field.append(icon('search'), search);
   const actions = element('div', 'creation-heading-actions');
   actions.append(field, add);
-  toolbar.append(filters, actions);
+  const categories = element('div', 'creation-categories');
+  categories.append(filters);
+  toolbar.append(categories, actions);
   const list = element('ul', 'creation-projects');
   const empty = element('div', 'creation-empty');
   const start = button('新建第一个项目', 'rail-page-action', 'plus');

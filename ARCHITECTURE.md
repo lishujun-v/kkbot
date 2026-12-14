@@ -54,7 +54,7 @@ KKApps 插件通过 Cordis 暴露 `web.kkapps.storage`。隔离源中的文档�
 
 ## 功能页与对话同屏
 
-导航插件管理共享的右侧面板和分隔线。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作中心项目通过 `ownChat` 切换到项目独立会话，沿用原有修订号、草图和修改建议协议。
+导航插件管理共享的右侧面板和分隔线。Agent 工具栏只占左列，功能页从右列顶部开始。收起对话时展开按钮移入功能页的顶层 header。使用自定义工具栏的页面通过 `chatHost()` 返回按钮挂载点，挂载点应在内容刷新时保留。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作中心项目通过 `ownChat` 切换到项目独立会话，沿用原有修订号、草图和修改建议协议。
 
 同源 WebSocket 的 `page_context`、`workspace_context` 和 `creation` 互斥。Cordis 服务 `web.workbench` 校验页面标识及快照上限，资料空间文件另按工作空间规则读取。页面数据仅作为本轮不可信背景，不改变任务目录或权限。KKApps 的宿主使用一次性 MessageChannel 请求沙箱内的界面标签，脚本验证父窗口和来源，排除隐藏、可编辑和 `data-private` 区域。200 毫秒未应答则仅传应用清单信息。应用没有调用 Agent 的接口。
 
@@ -64,7 +64,7 @@ Server Runtime 装载 `workbench` 插件，提供 `web.workbench` 服务。文�
 
 Workbench 和任务文件侧栏共用选区交互。WebSocket `run` 消息可携带 `file_references`，每个引用包含来源路径、原文、附近片段和可选源码行号。服务端验证数量和长度，消息处理插件在进入 Agent 前将引用作为资料附到用户消息。会话插件将原始问题与引用快照分别保存，供历史展示、重试和后续对话使用。来源路径是引用元数据，提交引用本身不触发文件读取。
 
-导航插件的 `withChat` 允许 `#workspace` 与首页共用当前聊天和会话栏。任务侧栏插件管理文件改动和预览，临时覆盖工作空间时保留已打开的视图。工作空间首页根据 `webui/plugins/workbench/projects.js` 的项目定义展示入口。点击后动态导入项目模块，按首次打开顺序创建标签并复用视图。工作空间内的同源 WebSocket `run` 携带 `workspace_context`，其中 `tool` 为 `home`、`files`、`terminal` 或 `board`。首页仅提供工作目录和目录概览。文件视图提供工作目录内的相对路径 `file` 和已展开的 `directories`，看板提供当前日期的 `board` 快照字符串。服务端通过 `web.workbench.context` 在已解析的工作目录下构造有界背景信息，消息处理插件将其加入本轮模型输入，保留原始问题。工作空间对话通过 `capture_changes` 启用本轮文件差异快照，复用 `workspace_files` 事件。
+工作空间通过导航插件的 `panel` 接入通用分栏，`withChat` 保留重复点击工作空间入口时打开工具首页的行为。工作空间使用专用上下文，未声明 `context` 的页面不生成 `page_context`。任务侧栏插件管理文件改动和预览，临时覆盖工作空间时保留已打开的视图。工作空间首页根据 `webui/plugins/workbench/projects.js` 的项目定义展示入口。点击后动态导入项目模块，按首次打开顺序创建标签并复用视图。工作空间内的同源 WebSocket `run` 携带 `workspace_context`，其中 `tool` 为 `home`、`files`、`terminal` 或 `board`。首页仅提供工作目录和目录概览。文件视图提供工作目录内的相对路径 `file` 和已展开的 `directories`，看板提供当前日期的 `board` 快照字符串。服务端通过 `web.workbench.context` 在已解析的工作目录下构造有界背景信息，消息处理插件将其加入本轮模型输入，保留原始问题。工作空间对话通过 `capture_changes` 启用本轮文件差异快照，复用 `workspace_files` 事件。
 
 WebUI 由 `workbench` 插件管理文件树、终端和面板状态。任务侧栏和工作空间共用后端 `artifacts.preview.read_preview` 和前端 `workbench/preview.js`，各自负责文件访问控制。任务侧栏的 `preview=1&assets=1` 通过会话服务 `workspace_files(session_id, run_id)` 一次获取本轮文件索引，主文件和引用资源均通过 `open_file` 核对记录版本。HTML 以纯文本或 JSON 返回，页面预览在禁用脚本的 iframe 中渲染。可选的 `assets=1` 在同一 JSON 响应中返回源码及嵌入工作目录内少量相对路径样式表和图片的预览版本，复用常规文件的访问限制。Workbench 与任务文件侧栏分别保存视图和宽度，共用分隔线行为，右侧同一时间显示一个面板。
 

@@ -202,14 +202,8 @@ export function apply(ctx) {
   function selectView(mode){viewMode=mode;if(mode==='chat')trajectory.hide();chatView.setAttribute('aria-pressed',String(mode==='chat'));traceView.setAttribute('aria-pressed',String(mode==='trace'));renderChat();}
   chatView.onclick=()=>selectView('chat');traceView.onclick=()=>selectView('trace');
   chatView.setAttribute('aria-pressed','true');traceView.setAttribute('aria-pressed','false');modes.append(chatView,traceView);toolbar.append(modes);conversation.before(toolbar);
-  const artifacts=ctx.get('task.artifacts').attach(toolbar,conversation.parentElement,()=>{
-    trajectory.hide();
-    return workbench.cover();
-  }, addReference);
-  const workbench=ctx.get('workbench').attach(toolbar,conversation.parentElement,()=>{
-    artifacts.close();
-    trajectory.hide();
-  }, addReference);
+  const artifacts=ctx.get('task.artifacts').attach(toolbar,conversation.parentElement,()=>trajectory.hide(), addReference);
+  const workbench=ctx.get('workbench').attach(addReference);
   const navigation = ctx.get('navigation.ui');
   navigation?.attachChat(toolbar, () => { artifacts.close(); trajectory.hide(); });
   const preview=ctx.get('kkapps.preview').attach(artifacts);
@@ -497,7 +491,6 @@ export function apply(ctx) {
     if(viewMode==='trace'){
       trajectory.render(conversation,current,()=>{
         artifacts.close();
-        workbench.close();
       });
       restoreScrollPosition(conversation,conversationPosition);
       if(!liveDurations.length)clearDurations();

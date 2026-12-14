@@ -867,12 +867,6 @@
   --right-panel-top: var(--artifact-top);
   --right-panel-preferred: var(--artifact-preferred-width, clamp(300px, 33%, 410px));
 }
-.workspace.workbench-open {
-  --right-panel-top: var(--workbench-top);
-  --right-panel-preferred: var(--workbench-preferred-width, clamp(320px, 42%, 540px));
-  --right-panel-default: 42%;
-  --right-panel-overlay-max: 460px;
-}
 .workspace .artifact-toggle { margin-left: auto; }
 .artifact-icon-button {
   display: inline-grid;
@@ -999,17 +993,17 @@ button.artifact-row:hover { background: var(--chat-hover); }
 .page-dock { display: flex; flex: 1; min-width: 0; min-height: 0; container: page / inline-size; }
 .page-dock[hidden], .page-chat-toggle[hidden], .chat-only > .page-dock,
 .artifact-panel-open > .page-dock:not([hidden]) { display: none; }
-.page-chat-toggle { margin-right: 16px; }
-.page-only .page-chat-toggle { display: inline-flex; gap: 7px; width: auto; padding-inline: 8px; font-size: 13px; }
-.page-only .page-chat-toggle::after { content: "展开对话"; }
+.conversation-toolbar .page-chat-toggle { margin-right: 12px; }
+.page-dock .page-chat-toggle { align-self: center; background: var(--chat-hover); }
+.page-dock > .page-chat-toggle { align-self: flex-start; margin: 8px; }
+.page-dock .page-chat-toggle:hover { color: var(--chat-text); }
 .workspace.page-split .composer-bar { padding-inline: 8px; gap: 4px; flex-wrap: wrap; }
 .workspace.page-split .composer-picker > summary { padding-inline: 5px; }
 .workspace.page-split .model-picker { padding-inline: 3px; max-width: 32%; }
 .workspace.page-split .path-control { flex-basis: 86px; }
-.page-only > .conversation-toolbar > :not(.page-chat-toggle),
-.workspace.page-only > :is(#conversation, #composer, .composer-meta, .approval-card, .pending-list) { display: none; }
+.workspace.page-only > :is(.conversation-toolbar, .floating-panel, #conversation, #composer, .composer-meta, .approval-card, .pending-list) { display: none; }
 .workspace.page-split:not(.artifact-panel-open) {
-  --right-panel-top: var(--page-top, var(--chat-header));
+  --right-panel-top: 0px;
   --right-panel-min-width: 360px;
   --right-panel-preferred: var(--page-preferred-width, 58%);
   --chat-gutter: 14px;
@@ -1035,11 +1029,20 @@ button.artifact-row:hover { background: var(--chat-hover); }
       calc(100% - var(--right-panel-chat-min-width))
     );
   }
-  .workspace:is(.artifact-panel-open, .workbench-open, .page-split) :is(.right-panel, .right-panel-divider, .conversation, .composer-meta, .approval-card, .pending-list) {
+  .workspace:is(.artifact-panel-open, .page-split) :is(.right-panel, .right-panel-divider, .conversation, .composer-meta, .approval-card, .pending-list) {
     transition-property: none;
   }
-  .workspace:is(.artifact-panel-open, .workbench-open, .page-split) .conversation { margin-right: var(--right-panel-width); padding-inline: var(--chat-gutter); }
-  .workspace:is(.artifact-panel-open, .workbench-open, .page-split) > :is(#composer, .composer-meta, .approval-card, .pending-list) {
+  .workspace.page-split.artifact-panel-open { --right-panel-top: 0px; }
+  .workspace.page-split > .conversation-toolbar {
+    margin-inline: var(--chat-gutter) calc(var(--right-panel-width) + var(--chat-gutter));
+    padding-left: 0;
+  }
+  .workspace.page-split.trace-panel-open .trace-detail-panel {
+    right: var(--right-panel-width);
+    width: min(var(--trace-panel-width), calc(100% - var(--right-panel-width)));
+  }
+  .workspace:is(.artifact-panel-open, .page-split) .conversation { margin-right: var(--right-panel-width); padding-inline: var(--chat-gutter); }
+  .workspace:is(.artifact-panel-open, .page-split) > :is(#composer, .composer-meta, .approval-card, .pending-list) {
     width: min(var(--composer-width), calc(100% - var(--right-panel-width) - var(--chat-gutter) * 2));
     margin-left: max(var(--chat-gutter), calc((100% - var(--right-panel-width) - var(--composer-width)) / 2));
     margin-right: auto;

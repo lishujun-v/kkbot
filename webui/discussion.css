@@ -54,7 +54,8 @@
   overflow-wrap: anywhere;
 }
 .discussion-page:has(.discussion-directory:not([hidden])) { padding: 0 clamp(12px, 4cqi, 38px) 24px; }
-.discussion-count { color: var(--discussion-muted); font-size: 13px; }
+.discussion-detail-view > .page-chat-toggle { vertical-align: top; margin-right: 12px; }
+.discussion-count { margin-inline-end: auto; color: var(--discussion-muted); font-size: 13px; }
 .discussion-directory-heading {
   display: flex;
   justify-content: space-between;
