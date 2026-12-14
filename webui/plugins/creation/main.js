@@ -160,21 +160,14 @@ export function apply(ctx) {
   const {signal} = listeners;
   const panel = element('section', 'rail-page creation-page');
   panel.setAttribute('aria-label', '创作中心');
-  const header = element('header', 'rail-page-heading');
-  const identity = element('div', 'creation-heading-start');
   const back = button('创作中心', 'rail-page-action', 'arrow-left');
   back.onclick = () => navigation.open('creation');
-  const heading = element('h1', '', '创作中心');
-  identity.append(back, heading);
-  const actions = element('div', 'creation-heading-actions');
   const add = button('新建项目', 'rail-page-action creation-primary', 'plus');
-  actions.append(add);
-  header.append(identity, actions);
   const status = element('p', 'creation-status');
   status.setAttribute('role', 'status');
   const gallery = element('div', 'creation-gallery');
   const editors = new Map();
-  panel.append(header, status, gallery);
+  panel.append(back, status, gallery);
   let routeVersion = 0;
   let currentKey;
   let catalog;
@@ -241,7 +234,7 @@ export function apply(ctx) {
     }
   };
 
-  const projects = createGallery(gallery, editors, newProject);
+  const projects = createGallery(gallery, editors, newProject, add);
 
   async function route() {
     const [destination, id] = location.hash.slice(1).split('/');
@@ -261,11 +254,8 @@ export function apply(ctx) {
       return;
     }
     gallery.hidden = Boolean(id);
-    back.hidden = !id;
-    heading.hidden = Boolean(id);
-    header.hidden = Boolean(id);
+    back.hidden = true;
     panel.classList.toggle('creation-open', Boolean(id));
-    add.hidden = Boolean(id);
     add.disabled = !catalog;
     status.textContent = '正在读取项目…';
     try {
@@ -293,7 +283,7 @@ export function apply(ctx) {
       status.textContent = '';
     } catch (error) {
       if (token === routeVersion && !signal.aborted) {
-        header.hidden = false;
+        back.hidden = !id;
         status.textContent = error.message;
       }
     }

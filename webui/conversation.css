@@ -1024,7 +1024,7 @@ button.artifact-row:hover { background: var(--chat-hover); }
 @container page (max-width: 620px) {
   #plugins-page .plugins-toolbar { flex-wrap: wrap; }
   #plugins-page .plugin-flow-steps { flex-wrap: wrap; }
-  .page-dock .rail-page-heading { min-height: 54px; }
+  .page-dock .creation-project-bar { min-height: 54px; }
   .page-dock .rail-page-heading h1 { font-size: 17px; }
 }
 @media (min-width: 1100px) {

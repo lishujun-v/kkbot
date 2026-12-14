@@ -53,13 +53,14 @@
   line-height: 1.24;
   overflow-wrap: anywhere;
 }
+.discussion-page:has(.discussion-directory:not([hidden])) { padding: 0 clamp(12px, 4cqi, 38px) 24px; }
+.discussion-count { color: var(--discussion-muted); font-size: 13px; }
 .discussion-directory-heading {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-block-end: 22px;
+  min-height: 52px;
 }
 .discussion-create {
   display: inline-flex;
@@ -137,7 +138,6 @@
 .discussion-empty h2 { margin: 0; color: var(--discussion-ink); font-size: 18px; }
 .discussion-empty p { margin: 0; font-size: 13px; }
 @media (max-width: 550px) {
-  .discussion-directory-heading { margin-block-end: 14px; }
   .discussion-list-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding-inline: 0; }
   .discussion-list-icon { width: 30px; height: 30px; font-size: 15px; }
   .discussion-list-arrow { display: none; }

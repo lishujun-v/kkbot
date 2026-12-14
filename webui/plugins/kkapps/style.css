@@ -4,7 +4,7 @@
 .kkapps-heading-start button { flex: none; }
 .kkapps-heading-start button[hidden] { display: none; }
 .kkapps-content { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; container-type: inline-size; }
-.kkapps-status { margin: 14px 0 0; color: var(--chat-muted); }
+.kkapps-status { margin: 0; font-size: 13px; color: var(--chat-muted); }
 .kkapps-status:empty { display: none; }
 .kkapps-grid {
   display: flex;

@@ -13,12 +13,12 @@ export function apply(ctx) {
   refresh.type = 'button';
   refresh.innerHTML = icon('refresh-cw');
   refresh.append('刷新');
-  header.append(element('h1', '', '定时任务'), refresh);
   const body = element('div', 'schedule-body');
   const status = element('p', 'schedule-status');
   status.setAttribute('role', 'status');
   const list = element('ul', 'schedule-list');
-  body.append(status, list);
+  header.append(status, refresh);
+  body.append(list);
   panel.append(header, body);
   let request, jobs = [];
 
@@ -43,7 +43,8 @@ export function apply(ctx) {
         row.append(content);
         return row;
       }));
-      status.textContent = schedules.length ? '' : '暂无定时任务。';
+      status.textContent = schedules.length
+        ? `共 ${jobs.length} 项 · ${jobs.filter(job => job.enabled).length} 项已启用` : '暂无定时任务。';
     } catch {
       if (!signal.aborted) status.textContent = '定时任务加载失败，请刷新重试。';
     }

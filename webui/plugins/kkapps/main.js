@@ -42,7 +42,6 @@ export function apply(ctx) {
   const panel = element('section', 'rail-page kkapps-page');
   panel.setAttribute('aria-label', '应用广场');
   const heading = element('header', 'rail-page-heading');
-  const title = element('h1', '', '应用广场');
   const back = element('button', 'rail-page-action');
   back.type = 'button';
   back.append(glyph('arrow-left'), '应用广场');
@@ -51,7 +50,7 @@ export function apply(ctx) {
   refresh.type = 'button';
   refresh.append(glyph('refresh-cw'), '刷新');
   const headerStart = element('div', 'kkapps-heading-start');
-  headerStart.append(back, title);
+  headerStart.append(back);
   heading.append(headerStart, refresh);
   const content = element('div', 'kkapps-content');
   const status = element('p', 'kkapps-status');
@@ -59,7 +58,8 @@ export function apply(ctx) {
   const tooltip = element('div', 'kkapps-app-tooltip');
   tooltip.hidden = true;
   tooltip.setAttribute('aria-hidden', 'true');
-  panel.append(heading, status, content, tooltip);
+  headerStart.append(status);
+  panel.append(heading, content, tooltip);
 
   const listeners = new AbortController();
   let request;
@@ -173,7 +173,7 @@ export function apply(ctx) {
     status.textContent = '';
     if (!key) return;
     back.hidden = !appID;
-    title.textContent = '应用广场';
+    headerStart.replaceChildren(back, status);
     status.textContent = '正在读取应用…';
     const controller = new AbortController();
     request = controller;
@@ -185,6 +185,7 @@ export function apply(ctx) {
       status.textContent = '';
       if (!appID) {
         snapshot = {apps: catalog.apps.slice(0, 50).map(({id, name, category}) => ({id, name, category}))};
+        status.textContent = `共 ${catalog.apps.length} 个应用`;
         showCatalog(catalog);
         return;
       }
@@ -195,7 +196,7 @@ export function apply(ctx) {
       }
       const {id, name, description, category, version, entry_url} = app;
       snapshot = {app: {id, name, description, category, version, entry_url}};
-      title.textContent = app.name;
+      headerStart.append(element('h1', '', app.name));
       content.append(appFrame(app));
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = '读取应用失败，请重试。';

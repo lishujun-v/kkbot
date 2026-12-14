@@ -54,7 +54,7 @@ export function apply(ctx) {
   const panel = element('section', 'rail-page materials-page');
   panel.setAttribute('aria-label', '资料空间');
 
-  const header = element('header', 'rail-page-heading materials-heading');
+  const header = element('header', 'rail-page-heading');
   const search = element('form', 'materials-search');
   search.setAttribute('role', 'search');
   search.innerHTML = icon('search');
@@ -64,7 +64,6 @@ export function apply(ctx) {
   input.setAttribute('aria-label', '搜索知识');
   input.maxLength = 512;
   search.append(input);
-  header.append(element('h1', '', '资料空间'), search);
 
   const tabs = element('div', 'materials-tabs');
   const tabKnowledge = button('知识');
@@ -74,9 +73,11 @@ export function apply(ctx) {
   const workspace = element('div', 'materials-workspace');
   const main = element('section', 'materials-main');
   const tools = element('div', 'materials-view');
-  const graphButton = button('3D 图谱', 'network');
-  const listButton = button('列表', 'list');
+  const graphButton = button('3D 图谱', 'network', '', true);
+  const listButton = button('列表', 'list', '', true);
+  for (const control of [graphButton, listButton]) control.append(element('span', '', control.title));
   tools.append(graphButton, listButton);
+  header.append(tabs, tools, search);
 
   const drawing = element('div', 'materials-drawing');
   const canvas = element('canvas', 'materials-canvas');
@@ -112,7 +113,7 @@ export function apply(ctx) {
   const loadMore = button('加载更多', '', 'materials-more');
   loadMore.hidden = true;
   list.append(filters, results, listStatus, loadMore);
-  main.append(tools, drawing, list);
+  main.append(drawing, list);
 
   const detail = element('aside', 'materials-detail');
   detail.setAttribute('aria-label', '知识详情');
@@ -126,7 +127,7 @@ export function apply(ctx) {
     }
     return added;
   });
-  panel.append(header, tabs, workspace, browser.pane);
+  panel.append(header, workspace, browser.pane);
 
   let fileRoot;
   let tab = 'knowledge', view = 'graph', active = false;
@@ -141,6 +142,7 @@ export function apply(ctx) {
     tabFiles.setAttribute('aria-pressed', String(files));
     graphButton.setAttribute('aria-pressed', String(view === 'graph'));
     listButton.setAttribute('aria-pressed', String(view === 'list'));
+    tools.hidden = files;
     workspace.hidden = files;
     browser.pane.hidden = !files;
     drawing.hidden = view !== 'graph';

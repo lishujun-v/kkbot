@@ -107,7 +107,7 @@ export function apply(ctx) {
   pause.disabled = add.disabled = true;
   controls.append(autoLabel, pause, add);
   const header = element('header', 'rail-page-heading');
-  header.append(element('h1', '', '自我进化'), controls);
+  header.append(controls);
   const notice = element('p', 'evolution-notice');
   notice.setAttribute('role', 'status');
   const layout = element('div', 'evolution-layout');

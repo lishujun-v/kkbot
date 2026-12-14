@@ -54,7 +54,7 @@ def make_app(tmp_path, agent):
             else:
                 result = {'design': '设计并验证首页行为', 'tests': ['tests/test_launch.py'], 'steps': [
                     {'action': 'click', 'selector': '[href="#evolution"]'},
-                    {'action': 'expect_visible', 'selector': '.evolution-page h1'}]}
+                    {'action': 'expect_visible', 'selector': '.evolution-page .evolution-controls'}]}
             return {'content': json.dumps(result)}
     return create_app(store=settings, model_factory=lambda _: Planner(), agent_run=agent, paths=paths)
 
