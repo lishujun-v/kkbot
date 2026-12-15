@@ -14,6 +14,8 @@ class DiscussionPlugin(BuiltinPlugin):
         model_factory = ctx.get('model')
 
         def install(app, paths):
-            install_routes(app, Discussions(paths, settings, model_factory))
+            service = Discussions(paths, settings, model_factory)
+            install_routes(app, service)
+            return service.on_result
 
         ctx.provide('web.discussions', install)

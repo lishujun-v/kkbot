@@ -11,6 +11,7 @@ from ..messaging.inbox import InboxPlugin
 from ..messaging.message_processor import MessageProcessorPlugin
 from ..messaging.outbox import OutboxPlugin
 from ..model.auxiliary import AuxiliaryModelsPlugin
+from ..notifications import NotificationsPlugin
 from ..scheduler import SchedulerPlugin
 from ..sessions.archive import SessionArchivePlugin
 from ..sessions.commands import SessionCommandsPlugin
@@ -31,6 +32,7 @@ SERVER_PLUGINS = {
     InboxPlugin: ('lanes',),
     SessionCommandsPlugin: ('sessions', 'settings', 'model_factory'),
     OutboxPlugin: ('routed',),
+    NotificationsPlugin: ('discussion_updates',),
     ApprovalPlugin: (),
     QuestionBrokerPlugin: (),
     MessageProcessorPlugin: ('execute', 'sessions'),

@@ -29,7 +29,6 @@ export function setupSidebar(byId) {
   let preferred = savedWidth >= minWidth && savedWidth <= 480 ? savedWidth : defaultWidth;
   let collapsed = stored(collapsedKey) === 'true';
   let drawer = false;
-  let available = true;
   let drag, frame;
 
   function paint(width) {
@@ -41,7 +40,7 @@ export function setupSidebar(byId) {
   }
 
   function update() {
-    const open = available && (narrow.matches ? drawer : !collapsed);
+    const open = narrow.matches ? drawer : !collapsed;
     if (!open && sidebar.contains(document.activeElement)) toggle.focus();
     sidebar.inert = !open;
     app.classList.toggle('sidebar-collapsed', collapsed);
@@ -135,19 +134,7 @@ export function setupSidebar(byId) {
   }, options);
 
   update();
-  return {closeDrawer, setAvailable(value, fallback) {
-    if (value === available) return;
-    available = value;
-    if (!value) {
-      if (shell.contains(document.activeElement) || document.activeElement === toggle) {
-        fallback?.focus({preventScroll: true});
-      }
-      if (drag) endDrag({type: 'pointercancel', pointerId: drag.id});
-      drawer = false;
-    }
-    shell.hidden = toggle.hidden = !value;
-    update();
-  }, dispose() {
+  return {closeDrawer, dispose() {
     if (drag) endDrag({type: 'pointercancel', pointerId: drag.id});
     listeners.abort();
   }};

@@ -14,16 +14,6 @@
   --evolution-selection: #90b4ff28;
   --evolution-link: #adcbff;
 }
-.rail-link.has-rail-badge::after {
-  content: '';
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #d99a35;
-}
 .evolution-trial-label {
   font-size: 10px;
   font-weight: 650;
@@ -36,6 +26,8 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.evolution-page > header .evolution-controls { width: 100%; padding-block: 6px; }
+.evolution-page > header .evolution-switch { margin-inline-end: auto; }
 .evolution-switch {
   font-size: 13px;
   margin-inline-end: 5px;
@@ -312,7 +304,6 @@
   .evolution-task-heading { padding-top: 12px; }
   .evolution-version code { display: none; }
   .evolution-button.evolution-version { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 7px; }
-  .evolution-page .rail-page-heading { align-items: flex-start; flex-direction: column; padding: 10px 0; }
   .evolution-tabs { gap: 1px; }
   .evolution-tabs .evolution-button { padding-inline: 7px; }
 }

@@ -137,7 +137,7 @@ class MessageProcessor:
 
     def submit(self, *, run_id, session_id, prompt, history, model, workdir, model_id=None,
                execution_mode='safe', agent_mode='react', reasoning_effort=None, connection_lane=None,
-               on_admitted=None, file_references=(), background='', capture_changes=False, live_settings=False, task_mode=DEFAULT_TASK_MODE, browser_preview=None):
+               on_admitted=None, file_references=(), background='', page_resource=None, capture_changes=False, live_settings=False, task_mode=DEFAULT_TASK_MODE, browser_preview=None):
         validate_task_mode(task_mode)
         if run_id in self.inbox.ids:
             raise ValueError('任务 ID 重复')
@@ -151,13 +151,15 @@ class MessageProcessor:
         message = IncomingMessage(run_id, session_id, prompt, history, controls, workdir,
                                   agent_mode, tuple(file_references), task_mode)
 
+        origin = {'page_resource': page_resource} if page_resource else {}
+
         async def consume(item):
             self.running.add(item.run_id)
             try:
                 selected = item.controls.options
                 history = item.history
                 if item.run_id in self.persisted:
-                    self.emit(item.run_id, {'type': 'started', **selected.public()})
+                    self.emit(item.run_id, {'type': 'started', **selected.public(), **origin})
                     history = self.sessions.history_before(item.session_id, item.run_id)
                 emit = lambda event: self.emit(item.run_id, event)
                 options = {}
@@ -218,7 +220,7 @@ class MessageProcessor:
         if live_settings:
             self.controls[run_id] = controls
         if ahead:
-            self.emit(run_id, {'type': 'queued', 'ahead': ahead, **controls.options.public()})
+            self.emit(run_id, {'type': 'queued', 'ahead': ahead, **controls.options.public(), **origin})
         return ahead
 
     def cancel(self, run_id):

@@ -8,6 +8,12 @@ class Outbox:
     def __init__(self, *, routed=False):
         self._queue = None if routed else asyncio.Queue()
         self._subscribers = {}
+        self._observers = set()
+
+    def observe(self, callback):
+        """Observe live events independently of individual run subscriptions."""
+        self._observers.add(callback)
+        return lambda: self._observers.discard(callback)
 
     def subscribe(self, run_id, publish):
         self._subscribers.setdefault(run_id, set()).add(publish)
@@ -25,6 +31,13 @@ class Outbox:
         else:
             for publish in tuple(self._subscribers.get(event['run_id'], ())):
                 publish(event)
+
+        for observer in tuple(self._observers):
+            try:
+                observer(event)
+            except Exception as exc:
+                asyncio.get_running_loop().call_exception_handler(
+                    {'message': 'Outbox observer failed', 'exception': exc})
 
     async def receive(self):
         return await self._queue.get()

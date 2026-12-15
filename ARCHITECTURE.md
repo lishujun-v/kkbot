@@ -50,11 +50,15 @@ KKApps 通过 `publish_app` 暂存和校验工作区的构建产物，再发布�
 
 KKApps 插件通过 Cordis 暴露 `web.kkapps.storage`。隔离源中的文档启动时注入本应用的存储快照和写入凭证，保留 `localStorage` 的同步读写接口，后台通过专用路由异步保存。凭证绑定应用 ID，普通资源请求只能读取静态内容。数据库位于 `~/.kkbot/app-data/storage.sqlite3`，每个应用 ID 独立计入 5 MiB 配额，应用广场与侧栏预览共享该应用的数据。
 
-旧版 KKApps 应用清单中的 `agent` 字段会被忽略，旧包仍可作为独立应用打开。主界面的创作中心由独立 `creation` Cordis 插件管理。插件使用 SQLite 持久化项目、分节笔记和画板笔迹，以项目修订号防止覆盖其他标签页的编辑。WebUI 确认保存后，调用主聊天 WebSocket 并附上项目 ID、修订号和可选 PNG 附件。服务端从项目数据库重读背景，绑定独立会话与产物目录，沿用正式的模型、会话、审批和工具装配。草图复用主聊天的多模态附件，项目资料只注入本轮，按普通运行规则记录轨迹。
+旧版 KKApps 应用清单中的 `agent` 字段会被忽略，旧包仍可作为独立应用打开。主界面的创作中心由独立 `creation` Cordis 插件管理。插件使用 SQLite 持久化项目、分节笔记和画板笔迹，以项目修订号防止覆盖其他标签页的编辑。WebUI 确认保存后，调用主聊天 WebSocket 并附上项目 ID、修订号和可选 PNG 附件。服务端从项目数据库重读背景，为当前会话的这一轮绑定项目产物目录，沿用正式的模型、会话、审批和工具装配。草图复用主聊天的多模态附件，项目资料只注入本轮，按普通运行规则记录轨迹。
 
 ## 功能页与对话同屏
 
-导航插件管理共享的右侧面板和分隔线。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作中心项目通过 `ownChat` 切换到项目独立会话，沿用原有修订号、草图和修改建议协议。
+Web Server 的 `notifications` 插件通过 Cordis 依赖 `message.outbox` 和 `task.scheduler`，提供 `web.notifications`。Outbox 的 `observe(callback)` 订阅实时事件，调度器的 `on_result(callback)` 订阅派发失败及执行终态，可选的讨论路由安装器返回同类订阅函数。订阅均返回清理函数。定时任务的 `schedule_results` 按任务覆盖保存最后一次结果，`/api/schedules` 增加 `last_result` 和 `finished_at`。新业务只需通过服务记录页面、事件种类和可选的会话 ID，避免保留消息正文。
+
+只读同源 WebSocket `/api/notifications` 在连接和变化时发送当前服务实例的 `epoch`、最多 100 条合并后的 `latest` 和未决的 `pending`。前端 `notifications.ui` 按版本在 localStorage 同步已读，页面插件可用 `subscribe(page, callback)` 刷新可见内容。普通更新按页面合并，首页细分到会话。待处理请求只在解决或执行结束时移除。自我进化的 /api/evolution/indicator 和队列概览保留 attention 总数，并提供 updates（任务 ID 与状态版本组合）。evolution.indicator 统一处理轮询和页面刷新，按版本在浏览器记录已读，仅对新的待处理状态显示红点。徽标统一由 `navigation.ui.badge` 渲染，独立于懒加载页面的样式。
+
+导航插件管理共享的右侧面板和分隔线。Agent 工具栏只占左列，功能页从右列顶部开始。收起对话时展开按钮移入功能页的顶层 header。使用自定义工具栏的页面通过 `chatHost()` 返回按钮挂载点，挂载点应在内容刷新时保留。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作项目沿用首页会话，通过 page_context.resource 提交项目 ID、修订号和草图路径，由创作插件校验并加载资料。排队和启动事件的 page_resource 只记录页面和项目 ID，回放时用于匹配操作，避免把项目目录恢复为首页工作目录。原 creation 字段仍要求匹配独立会话。页面通过 chat.replies.attach 为对应回复提供加入笔记和修改建议操作，退出项目时解除绑定。
 
 同源 WebSocket 的 `page_context`、`workspace_context` 和 `creation` 互斥。Cordis 服务 `web.workbench` 校验页面标识及快照上限，资料空间文件另按工作空间规则读取。页面数据仅作为本轮不可信背景，不改变任务目录或权限。KKApps 的宿主使用一次性 MessageChannel 请求沙箱内的界面标签，脚本验证父窗口和来源，排除隐藏、可编辑和 `data-private` 区域。200 毫秒未应答则仅传应用清单信息。应用没有调用 Agent 的接口。
 
@@ -64,7 +68,7 @@ Server Runtime 装载 `workbench` 插件，提供 `web.workbench` 服务。文�
 
 Workbench 和任务文件侧栏共用选区交互。WebSocket `run` 消息可携带 `file_references`，每个引用包含来源路径、原文、附近片段和可选源码行号。服务端验证数量和长度，消息处理插件在进入 Agent 前将引用作为资料附到用户消息。会话插件将原始问题与引用快照分别保存，供历史展示、重试和后续对话使用。来源路径是引用元数据，提交引用本身不触发文件读取。
 
-导航插件的 `withChat` 允许 `#workspace` 与首页共用当前聊天和会话栏。任务侧栏插件管理文件改动和预览，临时覆盖工作空间时保留已打开的视图。工作空间首页根据 `webui/plugins/workbench/projects.js` 的项目定义展示入口。点击后动态导入项目模块，按首次打开顺序创建标签并复用视图。工作空间内的同源 WebSocket `run` 携带 `workspace_context`，其中 `tool` 为 `home`、`files`、`terminal` 或 `board`。首页仅提供工作目录和目录概览。文件视图提供工作目录内的相对路径 `file` 和已展开的 `directories`，看板提供当前日期的 `board` 快照字符串。服务端通过 `web.workbench.context` 在已解析的工作目录下构造有界背景信息，消息处理插件将其加入本轮模型输入，保留原始问题。工作空间对话通过 `capture_changes` 启用本轮文件差异快照，复用 `workspace_files` 事件。
+工作空间通过导航插件的 `panel` 接入通用分栏，`withChat` 保留重复点击工作空间入口时打开工具首页的行为。工作空间使用专用上下文，未声明 `context` 的页面不生成 `page_context`。任务侧栏插件管理文件改动和预览，临时覆盖工作空间时保留已打开的视图。工作空间首页根据 `webui/plugins/workbench/projects.js` 的项目定义展示入口。点击后动态导入项目模块，按首次打开顺序创建标签并复用视图。工作空间内的同源 WebSocket `run` 携带 `workspace_context`，其中 `tool` 为 `home`、`files`、`terminal` 或 `board`。首页仅提供工作目录和目录概览。文件视图提供工作目录内的相对路径 `file` 和已展开的 `directories`，看板提供当前日期的 `board` 快照字符串。服务端通过 `web.workbench.context` 在已解析的工作目录下构造有界背景信息，消息处理插件将其加入本轮模型输入，保留原始问题。工作空间对话通过 `capture_changes` 启用本轮文件差异快照，复用 `workspace_files` 事件。
 
 WebUI 由 `workbench` 插件管理文件树、终端和面板状态。任务侧栏和工作空间共用后端 `artifacts.preview.read_preview` 和前端 `workbench/preview.js`，各自负责文件访问控制。任务侧栏的 `preview=1&assets=1` 通过会话服务 `workspace_files(session_id, run_id)` 一次获取本轮文件索引，主文件和引用资源均通过 `open_file` 核对记录版本。HTML 以纯文本或 JSON 返回，页面预览在禁用脚本的 iframe 中渲染。可选的 `assets=1` 在同一 JSON 响应中返回源码及嵌入工作目录内少量相对路径样式表和图片的预览版本，复用常规文件的访问限制。Workbench 与任务文件侧栏分别保存视图和宽度，共用分隔线行为，右侧同一时间显示一个面板。
 

@@ -67,8 +67,17 @@ class EvolutionStore:
             );
         """)
         with self.db:
-            if 'direction' not in {row[1] for row in self.db.execute('PRAGMA table_info(tasks)')}:
+            columns = {row[1] for row in self.db.execute('PRAGMA table_info(tasks)')}
+            if 'direction' not in columns:
                 self.db.execute('ALTER TABLE tasks ADD COLUMN direction TEXT REFERENCES tasks(id)')
+            if 'status_revision' not in columns:
+                self.db.execute('ALTER TABLE tasks ADD COLUMN status_revision INTEGER NOT NULL DEFAULT 0')
+            # A retry may return to the same status between two indicator polls.
+            self.db.execute('''CREATE TRIGGER IF NOT EXISTS evolution_status_revision
+                AFTER UPDATE OF status ON tasks WHEN NEW.status != OLD.status
+                BEGIN
+                    UPDATE tasks SET status_revision = OLD.status_revision + 1 WHERE id = NEW.id;
+                END''')
             self.db.execute("UPDATE stages SET status='interrupted' WHERE status='running'")
             self.db.execute("UPDATE tasks SET status='interrupted',message='服务已重启，查看上次记录后可重新运行' WHERE status IN ('running','waiting')")
 

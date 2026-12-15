@@ -68,21 +68,55 @@ def test_feature_page_chat(tmp_path):
                                    ('evolution', '自我进化'), ('plugins', '插件'), ('kkapps', 'KKApps'), ('materials', '资料空间')]:
                     await page.locator(f'.rail-link[href="#{key}"]').click()
                     await dock.locator('.navigation-page:not([hidden]):not([role=status])').wait_for()
+                    assert not await dock.locator("header h1:visible, .plugins-header:visible").count()
                     assert await page.evaluate("""() => document.querySelector('#composer').getBoundingClientRect().right
                         <= document.querySelector('#page-dock').getBoundingClientRect().left""")
+                    assert await page.evaluate('''() => {
+                        const dock = document.querySelector('#page-dock').getBoundingClientRect();
+                        const bar = document.querySelector('.conversation-toolbar').getBoundingClientRect();
+                        const side = document.querySelector('.artifact-toggle').getBoundingClientRect();
+                        return bar.top === dock.top && bar.right <= dock.left && side.right <= dock.left;
+                    }''')
                     await toggle.click()
+                    assert not await page.locator('.conversation-toolbar').is_visible()
+                    assert await dock.get_by_role('button', name='展开 Agent 对话').is_visible()
                     assert not await page.locator('#composer').is_visible()
                     assert await dock.is_visible()
                     await toggle.click()
                     if key == 'plugins':
+                        await dock.locator('.plugin-section-title').click()
+                        await dock.locator('.plugin-flow-steps').wait_for()
                         await dock.locator('.plugin-node').click()
+                    if key == 'creation':
+                        await dock.locator('.creation-filters button').first.wait_for()
+                        assert await dock.locator('.creation-toolbar').evaluate('''bar => {
+                            const controls = ['.creation-filters', 'input', '.creation-primary'];
+                            const centers = controls.map(selector => {
+                                const rect = bar.querySelector(selector).getBoundingClientRect();
+                                return rect.y + rect.height / 2;
+                            });
+                            return Math.max(...centers) - Math.min(...centers) < 2;
+                        }''')
                     if key == 'schedules':
                         await dock.get_by_text('整理昨日笔记').wait_for()
                     if key == 'kkapps':
                         await dock.locator('.kkapps-app-tile').click()
                         await dock.frame_locator('iframe').get_by_text('Start').wait_for()
                     if key == 'materials':
+                        toolbar = dock.locator('.materials-page > header')
+                        for width in (390, 1360):
+                            await page.set_viewport_size({'width': width, 'height': 850})
+                            await page.locator('.page-only' if width == 390 else '.page-split').wait_for()
+                            assert await toolbar.evaluate('''bar => bar.scrollWidth <= bar.clientWidth &&
+                                ['.materials-tabs', '.materials-view', '.materials-search'].every(selector => {
+                                  const rect = bar.querySelector(selector).getBoundingClientRect();
+                                  const parent = bar.getBoundingClientRect();
+                                  return rect.width > 0 && Math.abs(rect.y + rect.height/2 - parent.y - parent.height/2) < 2;
+                                })''')
+                        await toolbar.get_by_role('button', name='列表').click()
+                        await toolbar.get_by_role('button', name='3D 图谱').click()
                         await dock.get_by_role('button', name='文件', exact=True).click()
+                        assert not await toolbar.locator('.materials-view').is_visible()
                         await dock.get_by_text('selected.md', exact=True).first.click()
                         await dock.get_by_text('project-specific notes').wait_for()
                     await page.screenshot(path=str(tmp_path / f'{key}-split.png'))

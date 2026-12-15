@@ -54,7 +54,7 @@ def make_app(tmp_path, agent):
             else:
                 result = {'design': '设计并验证首页行为', 'tests': ['tests/test_launch.py'], 'steps': [
                     {'action': 'click', 'selector': '[href="#evolution"]'},
-                    {'action': 'expect_visible', 'selector': '.evolution-page h1'}]}
+                    {'action': 'expect_visible', 'selector': '.evolution-page .evolution-controls'}]}
             return {'content': json.dumps(result)}
     return create_app(store=settings, model_factory=lambda _: Planner(), agent_run=agent, paths=paths)
 
@@ -129,11 +129,15 @@ def test_version_preview_rework_keep_and_revert(tmp_path, monkeypatch):
             assert len(first['versions']) == 1
             first_sha = first['versions'][0]['commit']
             assert '版本一' in (await send(client, '/' + key + '/versions/1/diff', method='GET'))['diff']
+            previous = await send(client, '/indicator', method='GET')
             first_trial = await send(client, '/' + key + '/versions/1/preview')
 
             await send(client, '/' + key + '/versions/1/rework', {'feedback': '修正 V2'})
             second = await wait_for(client, key, 'review')
             assert second['versions'][0]['parent'] == 1
+            latest = await send(client, '/indicator', method='GET')
+            assert latest['attention'] == previous['attention']
+            assert set(latest['updates']) - set(previous['updates'])
             second_trial = await send(client, '/' + key + '/versions/2/preview')
             assert first_trial['url'] != second_trial['url']
             assert opened == [first_trial['url'], second_trial['url']]
@@ -247,6 +251,21 @@ def test_browser_queue_and_review(tmp_path, monkeypatch):
                 await expect(auto).not_to_be_checked()
                 await auto.click()
                 await expect(auto).to_be_checked()
+                await page.get_by_role('button', name='全选待优化目标').wait_for()
+                other = await browser.new_page()
+                await other.goto(str(client.make_url('/')))
+                link = other.locator('.rail-link[href="#evolution"]')
+                await expect(link).to_have_attribute('data-badge', 'update')
+                assert await link.evaluate("el => getComputedStyle(el, '::after').content") == '""'
+                await link.click()
+                await other.locator('.evolution-queue-entry', has_text='调整设置页').wait_for()
+                await expect(link).not_to_have_class(re.compile('has-rail-badge'))
+                await other.locator('.rail-link[href="./"]').click()
+                async with other.expect_response('**/api/evolution/indicator'):
+                    await other.reload()
+                await other.wait_for_load_state('networkidle')
+                await expect(link).not_to_have_class(re.compile('has-rail-badge'))
+                await other.close()
                 await page.get_by_role('button', name='全选待优化目标').click()
                 await page.get_by_role('button', name='所选目标加入队列').click()
                 await page.get_by_role('button', name='调整页面 · 查看执行').click()

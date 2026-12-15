@@ -1,4 +1,5 @@
 import {PluginRuntime} from './core/runtime.js';
+import * as notifications from './plugins/notifications/main.js';
 import * as navigation from './plugins/navigation/main.js';
 import * as flow from './plugins/flow/main.js';
 import * as settings from './plugins/settings/main.js';
@@ -34,7 +35,7 @@ const dom = {
 };
 // The manifest is explicit: only trusted, shipped browser code is executed.
 const runtime = new PluginRuntime({dom});
-runtime.start([navigation, flow, settings, general, models, inspection, pluginSettings, help, sessions, messageRenderer, trajectory, artifacts, workbench, floatingPanel, planView, chat, kkappsPreview]).then(async () => {
+runtime.start([navigation, notifications, flow, settings, general, models, inspection, pluginSettings, help, sessions, messageRenderer, trajectory, artifacts, workbench, floatingPanel, planView, chat, kkappsPreview]).then(async () => {
   const navigation = runtime.services.get('navigation.ui');
   for (const {load, ...route} of pages) {
     navigation.defer(route, async () => {

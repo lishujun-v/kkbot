@@ -20,9 +20,9 @@ export function apply(ctx) {
     <span class="discussion-progress" role="status"></span>
     <div class="discussion-scroll">
       <div class="discussion-page">
-        <section class="discussion-directory" aria-labelledby="discussion-title">
-          <header class="discussion-heading discussion-directory-heading">
-            <h1 id="discussion-title">讨论空间</h1>
+        <section class="discussion-directory" aria-label="讨论列表">
+          <header class="discussion-directory-heading">
+            <span class="discussion-count"></span>
             <button type="button" class="discussion-primary discussion-create">${icon('plus')}新建讨论</button>
           </header>
           <div class="discussion-list-content" aria-live="polite"></div>
@@ -35,6 +35,8 @@ export function apply(ctx) {
     </div>`;
   ctx.onDispose(navigation.register({
     id: 'discussion', panel,
+    chatHost: () => panel.querySelector(location.hash === '#discussion'
+      ? '.discussion-directory-heading' : '.discussion-detail-view'),
     context: () => detail.hidden
       ? {discussions: summaries.slice(0, 40).map(({id, topic, status}) => ({id, topic, status}))}
       : roundtable?.context(),
@@ -68,6 +70,8 @@ export function apply(ctx) {
   }
 
   function renderList(items) {
+    const active = items.filter(item => item.status === 'running').length;
+    directory.querySelector('.discussion-count').textContent = `共 ${items.length} 个讨论` + (active ? ` · ${active} 个进行中` : '');
     const focused = rows.contains(document.activeElement) ? document.activeElement.dataset.discussionId : null;
     if (!items.length) {
       const empty = element('div', 'discussion-empty');

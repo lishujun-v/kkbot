@@ -1,7 +1,7 @@
 import {element, icon} from '../workbench/dom.js';
 
 export const name = 'evolution';
-export const inject = ['navigation.ui'];
+export const inject = ['navigation.ui', 'evolution.indicator'];
 
 const API = '/api/evolution';
 const statusNames = {
@@ -107,7 +107,7 @@ export function apply(ctx) {
   pause.disabled = add.disabled = true;
   controls.append(autoLabel, pause, add);
   const header = element('header', 'rail-page-heading');
-  header.append(element('h1', '', '自我进化'), controls);
+  header.append(controls);
   const notice = element('p', 'evolution-notice');
   notice.setAttribute('role', 'status');
   const layout = element('div', 'evolution-layout');
@@ -644,7 +644,7 @@ export function apply(ctx) {
       }
       if (!board) notice.textContent = '';
       board = fresh;
-      nav.badge('evolution', fresh.attention);
+      ctx.get('evolution.indicator').update(fresh);
       if (location.hash === '#evolution/new' && !dialog.open && !fresh.preview) {
         const raw = sessionStorage.getItem('kkbot:evolution:draft');
         if (raw) {

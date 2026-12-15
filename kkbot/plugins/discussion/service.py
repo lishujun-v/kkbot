@@ -35,6 +35,11 @@ class Discussions:
         self.model_factory = model_factory
         self.tasks = {}
         self.store = None
+        self.listeners = set()
+
+    def on_result(self, listener):
+        self.listeners.add(listener)
+        return lambda: self.listeners.discard(listener)
 
     def open(self):
         self.store = DiscussionStore(self.paths.data / 'discussions.sqlite3')
@@ -51,6 +56,9 @@ class Discussions:
     def save(self, state, **changes):
         state.update(changes, updated_at=datetime.now(timezone.utc).isoformat(), revision=state.get('revision', 0) + 1)
         self.store.save(state)
+        if changes.get('status') in ('completed', 'failed', 'interrupted'):
+            for listener in tuple(self.listeners):
+                listener(state['status'])
 
     def model(self, model_id):
         if model_id is not None and (not isinstance(model_id, str) or not model_id):

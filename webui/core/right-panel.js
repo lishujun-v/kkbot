@@ -58,12 +58,14 @@ export function bindRightPanel(toolbar, workspace, panel, divider, name) {
   };
 
   const alignPanel = () => {
-    const top = toolbar.getBoundingClientRect().bottom - workspace.getBoundingClientRect().top;
-    workspace.style.setProperty(`--${name}-top`, top+'px');
+    if (toolbar) {
+      const top = toolbar.getBoundingClientRect().bottom - workspace.getBoundingClientRect().top;
+      workspace.style.setProperty(`--${name}-top`, top+'px');
+    }
     updateDivider();
   };
   const alignment = new ResizeObserver(alignPanel);
-  alignment.observe(toolbar);
+  if (toolbar) alignment.observe(toolbar);
   alignment.observe(workspace);
   alignment.observe(panel);
   const mobileHeader = workspace.querySelector('.mobile-header');

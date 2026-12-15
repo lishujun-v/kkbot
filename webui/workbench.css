@@ -70,11 +70,6 @@
   min-width: 0;
   font-size: 13px;
 }
-.workspace.workbench-open:has(.workbench-files.has-file-preview:not([hidden])) {
-  --right-panel-preferred: var(--workbench-preferred-width, clamp(420px, 54%, 680px));
-  --right-panel-default: 54%;
-  --right-panel-overlay-max: 620px;
-}
 .workbench-files {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -91,6 +86,8 @@
 }
 .workbench-file-viewer { border-inline-start: 1px solid var(--chat-line); }
 .workbench-panel { container-type: inline-size; }
+.workbench-panel [hidden] { display: none; }
+.workbench-panel > .artifact-header { min-height: 52px; }
 @container (width < 420px) {
   .workbench-files.has-file-preview {
     grid-template-columns: minmax(0, 1fr);

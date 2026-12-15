@@ -1,10 +1,10 @@
 .kkapps-page { position: relative; }
-.kkapps-heading-start { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kkapps-heading-start { margin-inline-end: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .kkapps-heading-start h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kkapps-heading-start button { flex: none; }
 .kkapps-heading-start button[hidden] { display: none; }
 .kkapps-content { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; container-type: inline-size; }
-.kkapps-status { margin: 14px 0 0; color: var(--chat-muted); }
+.kkapps-status { margin: 0; font-size: 13px; color: var(--chat-muted); }
 .kkapps-status:empty { display: none; }
 .kkapps-grid {
   display: flex;

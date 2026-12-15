@@ -89,8 +89,10 @@ class Evolution:
         return prefs
 
     def indicator(self):
-        count = self.db.execute("SELECT count(*) FROM tasks WHERE status IN ('waiting','review','suggested','failed','interrupted','selecting')").fetchone()[0]
-        return {'attention': count, 'preview': self.preview_instance}
+        rows = self.db.execute("""SELECT id, status_revision FROM tasks
+            WHERE status IN ('waiting','review','suggested','failed','interrupted','selecting')""")
+        updates = [f'{task_id}:{revision}' for task_id, revision in rows]
+        return {'attention': len(updates), 'updates': updates, 'preview': self.preview_instance}
 
     async def overview(self):
         if time.monotonic() >= self.target_expires:

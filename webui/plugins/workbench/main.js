@@ -1,4 +1,3 @@
-import {bindRightPanel} from '../../core/right-panel.js';
 import {element, icon, iconButton} from './dom.js';
 import {workspaceProjects} from './projects.js';
 
@@ -8,8 +7,8 @@ export const inject = ['message.renderer', 'navigation.ui'];
 export function apply(ctx) {
   const renderer = ctx.get('message.renderer');
   const navigation = ctx.get('navigation.ui');
-  ctx.provide('workbench', {attach(toolbar, workspace, onOpen, addReference) {
-    const panel = element('aside', 'right-panel workbench-panel');
+  ctx.provide('workbench', {attach(addReference) {
+    const panel = element('aside', 'workbench-panel');
     panel.id = 'workbench';
     panel.hidden = true;
     panel.setAttribute('aria-label', '工作空间');
@@ -22,17 +21,9 @@ export function apply(ctx) {
     newTab.classList.add('workbench-new-tab');
     header.append(tabList, newTab, dismiss);
     panel.append(header);
-    const divider = element('div', 'right-panel-divider');
-    divider.tabIndex = 0;
-    divider.setAttribute('role', 'separator');
-    divider.setAttribute('aria-label', '调整工作空间宽度');
-    divider.setAttribute('aria-orientation', 'vertical');
-    divider.setAttribute('aria-controls', panel.id);
-    workspace.append(panel, divider);
-    const geometry = bindRightPanel(toolbar, workspace, panel, divider, 'workbench');
     const projects = workspaceProjects(renderer, reference => {
       const added = addReference(reference);
-      if (added && matchMedia('(max-width: 1099px)').matches) close();
+      if (added) navigation.showChat();
       return added;
     });
     const tabs = [];
@@ -173,49 +164,31 @@ export function apply(ctx) {
       activate(tab);
       tab.button.focus({preventScroll: true});
     };
+    let entered = false;
     function close() {
-      if (!panel.hidden) navigation.open('home');
+      if (entered) navigation.open('home');
     }
     dismiss.onclick = close;
     panel.onkeydown = event => {
       if (event.key === 'Escape' && !event.isComposing && !event.target.closest('.xterm')) close();
     };
-    let entered = false;
-    function show(visible) {
-      panel.hidden = !visible;
-      workspace.classList.toggle('workbench-open', visible);
-      if (visible) {
-        geometry.align();
-        activate(active);
-      } else geometry.endDrag();
-    }
     const unregister = navigation.register({
-      id: 'workspace', label: '工作空间', icon: 'layers', order: 5, withChat: true,
+      id: 'workspace', label: '工作空间', icon: 'layers', order: 5, withChat: true, panel,
       enter() {
-        onOpen();
         if (!tabs.includes(home)) launcher(home);
-        active = home;
         entered = true;
-        show(true);
+        activate(home);
       },
       leave() {
         entered = false;
-        show(false);
       },
     });
     ctx.onDispose(() => {
       disposed = true;
       unregister();
-      geometry.dispose();
       for (const tab of tabs) tab.view?.dispose?.();
-      panel.remove();
-      divider.remove();
     });
-    return {close, cover() {
-      if (!entered) return;
-      show(false);
-      return () => { if (entered) show(true); };
-    }, filesChanged(event) {
+    return {filesChanged(event) {
       for (const tab of tabs) tab.view?.filesChanged?.(event);
     }, context(path) {
       if (!entered || path !== workdir) return;

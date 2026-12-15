@@ -16,13 +16,23 @@ export function createDock(workspace) {
   const toggle = iconButton('收起 Agent 对话', 'panel-left');
   toggle.classList.add('page-chat-toggle');
   toggle.setAttribute('aria-controls', 'conversation composer');
-  let geometry, closeExtras, current, collapsed = false, compact, mobileChat = false;
+  let chatToolbar, geometry, closeExtras, current, collapsed = false, compact, mobileChat = false;
 
   function layout() {
     const next = workspace.clientWidth < 800 || innerWidth < 1100;
-    if (next !== compact) mobileChat = false;
+    if (next !== compact) {
+      mobileChat = false;
+      if (current) closeExtras?.();
+    }
     compact = next;
     const expanded = compact ? mobileChat : !collapsed;
+    // Keep one accessible control, even when the entire conversation is hidden.
+    const host = current && !expanded
+      ? current.chatHost?.() ?? current.panel.querySelector(':scope > header') ?? dock
+      : chatToolbar;
+    const moving = host && toggle.parentElement !== host;
+    const restoreFocus = moving && document.activeElement === toggle;
+    if (moving) host.prepend(toggle);
     toggle.hidden = !current;
     toggle.title = expanded ? '收起 Agent 对话' : '展开 Agent 对话';
     toggle.setAttribute('aria-label', toggle.title);
@@ -30,6 +40,7 @@ export function createDock(workspace) {
     workspace.classList.toggle('page-split', !!current && !compact && expanded);
     workspace.classList.toggle('page-only', !!current && !expanded);
     workspace.classList.toggle('chat-only', !!current && compact && expanded);
+    if (restoreFocus) toggle.focus({preventScroll: true});
   }
   const observer = new ResizeObserver(layout);
   observer.observe(workspace);
@@ -42,16 +53,15 @@ export function createDock(workspace) {
     layout();
   }
   toggle.onclick = () => setChat(toggle.getAttribute('aria-expanded') !== 'true');
-  return {container: dock, setChat, attach(toolbar, close) {
-    toolbar.prepend(toggle);
+  return {container: dock, layout, revealPage: () => { if (compact) setChat(false); else closeExtras?.(); }, setChat, reveal: () => closeExtras?.(), attach(toolbar, close) {
+    chatToolbar = toolbar;
     closeExtras = close;
-    geometry = bindRightPanel(toolbar, workspace, dock, divider, 'page');
+    geometry = bindRightPanel(null, workspace, dock, divider, 'page');
     layout();
-  }, show(entry, ownChat) {
+  }, show(entry) {
     dock.hidden = !entry;
-    const next = ownChat ? null : entry;
-    if (next !== current) {
-      current = next;
+    if (entry !== current) {
+      current = entry;
       mobileChat = false;
       geometry?.endDrag();
       if (entry) closeExtras?.();

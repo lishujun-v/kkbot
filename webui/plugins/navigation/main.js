@@ -12,18 +12,19 @@ export function apply(ctx) {
   const listeners = new AbortController();
   const sidebar = setupSidebar($);
   const dock = createDock(workspace);
+  const routes = new Set();
   let active;
 
   function pageContext(path) {
     const entry = entries.get(active);
-    if (!entry?.panel || entry.ownChat?.() || entry.loading) return;
+    if (!entry?.context || entry.loading) return;
     const page = active;
-    function capture({files, ...data} = {}) {
+    function capture({files, resource, ...data} = {}) {
       const snapshot = JSON.stringify(data);
       const excerpt = snapshot.slice(0, 12000).replace(/[\uD800-\uDBFF]$/, '');
-      return {page, files, snapshot: excerpt, truncated: snapshot.length > excerpt.length};
+      return {page, files, resource, snapshot: excerpt, truncated: snapshot.length > excerpt.length};
     }
-    const state = entry.context?.(path);
+    const state = entry.context(path);
     return state?.then ? state.then(capture) : capture(state);
   }
 
@@ -38,17 +39,15 @@ export function apply(ctx) {
     if (changed) entries.get(active)?.leave?.();
     active = next;
     const entry = entries.get(active);
-    const ownChat = entry?.ownChat?.();
-    dock.show(entry?.panel ? entry : null, ownChat);
-    workspace.classList.toggle('has-navigation-page', Boolean(ownChat));
+    dock.show(entry?.panel ? entry : null);
     for (const [id, entry] of entries) {
       const current = id === active;
       if (current) entry.link.setAttribute('aria-current', 'page');
       else entry.link.removeAttribute('aria-current');
       if (entry.panel) entry.panel.hidden = !current;
     }
-    sidebar.setAvailable(!ownChat, entry?.link);
     if (changed) entries.get(active)?.enter?.();
+    for (const listener of routes) listener();
   }
 
   function open(id, detail = '') {
@@ -68,7 +67,7 @@ export function apply(ctx) {
       panel.classList.add('navigation-page');
       panel.tabIndex = -1;
       panel.hidden = active !== id;
-      Object.assign(slot, hooks, {panel, loading: false});
+      Object.assign(slot, hooks, {panel, loading: false, deferred: false});
       if (!panel.hidden) {
         renderRoute();
         enter?.();
@@ -92,7 +91,7 @@ export function apply(ctx) {
     link.onclick = event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      if (withChat && active === id) enter?.();
+      if (withChat && active === id) { dock.reveal(); enter?.(); }
       else open(id);
       entries.get(id)?.panel?.focus({preventScroll: true});
     };
@@ -147,7 +146,7 @@ export function apply(ctx) {
         panel.replaceChildren(retry);
       }
     }
-    const unregister = register({id, ...route, panel, enter});
+    const unregister = register({id, ...route, panel, enter, deferred: true});
     ctx.onDispose(async () => {
       disposed = true;
       await dispose?.();
@@ -158,7 +157,7 @@ export function apply(ctx) {
 
   window.addEventListener('hashchange', renderRoute, {signal: listeners.signal});
   document.addEventListener('click', event => {
-    if (active !== 'home' && !entries.get(active)?.ownChat?.() && event.target.closest('#new-chat, #chat-history')) {
+    if (active !== 'home' && event.target.closest('#new-chat, #chat-history')) {
       dock.setChat(true);
       return sidebar.closeDrawer();
     }
@@ -166,15 +165,26 @@ export function apply(ctx) {
   }, {capture: true, signal: listeners.signal});
   ctx.onDispose(register({id: 'home', label: '首页', icon: 'house', order: 0}));
   ctx.onDispose(() => { listeners.abort(); sidebar.dispose(); dock.dispose(); });
-  function badge(id, count) {
+  function badge(id, count, message = '待处理', level = 'action') {
     const link = entries.get(id)?.link;
     if (!link) return;
     link.classList.toggle('has-rail-badge', count > 0);
-    if (count > 0) link.setAttribute('aria-label', link.textContent + '，' + count + ' 项待处理');
-    else link.removeAttribute('aria-label');
+    if (count > 0) {
+      link.dataset.badge = level;
+      link.dataset.count = count > 9 ? '9+' : String(count);
+      link.title = link.textContent + ' · ' + message + (count > 1 ? '（共 ' + count + ' 项）' : '');
+      link.setAttribute('aria-description', link.title);
+    } else {
+      delete link.dataset.badge;
+      delete link.dataset.count;
+      link.removeAttribute('title');
+      link.removeAttribute('aria-description');
+    }
   }
   ctx.provide('navigation.ui', {register, defer, open, badge, pageContext,
+    current: () => entries.get(active)?.deferred ? null : active,
+    onRoute(listener) { routes.add(listener); return () => routes.delete(listener); },
     workdirChanged: path => entries.get(active)?.workdirChanged?.(path),
     filesChanged: event => entries.get(active)?.filesChanged?.(event),
-    attachChat: dock.attach, showChat: () => dock.setChat(true)});
+    refreshLayout: dock.layout, revealPage: dock.revealPage, attachChat: dock.attach, showChat: () => dock.setChat(true)});
 }

@@ -186,7 +186,7 @@ export function contextUsageView(session) {
   }
   return reported ? formatContextUsage(reported) : null;
 }
-export const inject = ['navigation.ui', 'dom', 'flow', 'models', 'preferences', 'sessions', 'projects', 'message.renderer', 'trajectory', 'task.artifacts', 'workbench', 'plan.view', 'kkapps.preview'];
+export const inject = ['notifications.ui', 'navigation.ui', 'dom', 'flow', 'models', 'preferences', 'sessions', 'projects', 'message.renderer', 'trajectory', 'task.artifacts', 'workbench', 'plan.view', 'kkapps.preview'];
 export function apply(ctx) {
   const $ = ctx.get('dom').byId, esc=ctx.get('dom').escapeHTML;
   ctx.onDispose(setupComposerPickers([$('task-mode'), $('execution-mode')]));
@@ -202,15 +202,10 @@ export function apply(ctx) {
   function selectView(mode){viewMode=mode;if(mode==='chat')trajectory.hide();chatView.setAttribute('aria-pressed',String(mode==='chat'));traceView.setAttribute('aria-pressed',String(mode==='trace'));renderChat();}
   chatView.onclick=()=>selectView('chat');traceView.onclick=()=>selectView('trace');
   chatView.setAttribute('aria-pressed','true');traceView.setAttribute('aria-pressed','false');modes.append(chatView,traceView);toolbar.append(modes);conversation.before(toolbar);
-  const artifacts=ctx.get('task.artifacts').attach(toolbar,conversation.parentElement,()=>{
-    trajectory.hide();
-    return workbench.cover();
-  }, addReference);
-  const workbench=ctx.get('workbench').attach(toolbar,conversation.parentElement,()=>{
-    artifacts.close();
-    trajectory.hide();
-  }, addReference);
+  const artifacts=ctx.get('task.artifacts').attach(toolbar,conversation.parentElement,()=>trajectory.hide(), addReference);
+  const workbench=ctx.get('workbench').attach(addReference);
   const navigation = ctx.get('navigation.ui');
+  const notifications = ctx.get('notifications.ui');
   navigation?.attachChat(toolbar, () => { artifacts.close(); trajectory.hide(); });
   const preview=ctx.get('kkapps.preview').attach(artifacts);
   ctx.onDispose(preview.dispose);
@@ -227,6 +222,7 @@ export function apply(ctx) {
   let selectionVersion=0;
   const sessionKey='kkbot.chat.session';
   function rememberSession() {
+    notifications?.selectSession(current?.id);
     try {
       if(current) sessionStorage.setItem(sessionKey,current.id);
       else sessionStorage.removeItem(sessionKey);
@@ -367,7 +363,7 @@ export function apply(ctx) {
       const session=existing?.session ?? await sessions.get(id);
       if(disposed || version!==selectionVersion || uploading || commandBusy)return;
       showSession(executions.get(id)?.session ?? session);
-      const lastRun=current.runs.at(-1);
+      const lastRun=current.runs.findLast(run=>!run.page_context?.resource && !run.events[0]?.page_resource);
       const project=projectList.find(p=>p.id===current.project_id);
       const previous=lastRun?.workdir;
       const roots=[defaultWorkdir,project?.path,...projectList.map(p=>p.path)].filter(Boolean);
@@ -388,7 +384,13 @@ export function apply(ctx) {
       const row=document.createElement('div'); row.className='history-row'+(chat.id===current?.id?' selected':'');
       const select=document.createElement('button'); select.className='history-item'; select.textContent=chat.title; select.title=chat.title;
       select.onclick=()=>openSession(chat.id);
-      if(isActive(chat.id)){
+      const hint=notifications?.sessionHint(chat.id);
+      if(hint){
+        const marker=document.createElement('span');marker.className='history-notice';
+        marker.title=hint;marker.setAttribute('aria-hidden','true');
+        select.setAttribute('aria-description',hint);
+        row.append(select,marker);
+      }else if(isActive(chat.id)){
         const indicator=document.createElement('span');indicator.className='history-running';
         indicator.title='任务进行中';indicator.setAttribute('aria-hidden','true');
         select.setAttribute('aria-label',chat.title+'，任务进行中');
@@ -460,17 +462,19 @@ export function apply(ctx) {
     processViews.delete(run);
   });
   ctx.onDispose(turns.dispose);
-  let deferred=false;
-  const resumeChat=()=>{if(deferred)renderChat({follow:true});};
-  globalThis.addEventListener?.('hashchange',resumeChat);
-  ctx.onDispose(()=>globalThis.removeEventListener?.('hashchange',resumeChat));
+  let replyExtension;
+  ctx.provide('chat.replies', {
+    attach(extension) {
+      replyExtension=extension;
+      turns.forEach(turn=>turn.refreshReply?.());
+      return ()=>{
+        if(replyExtension!==extension)return;
+        replyExtension=null;
+        turns.forEach(turn=>turn.refreshReply?.());
+      };
+    },
+  });
   function renderChat({follow=false}={}){
-    if(conversation.parentElement?.classList.contains('has-navigation-page')){
-      deferred=true;
-      clearDurations();
-      return;
-    }
-    deferred=false;
     liveDurations=[];
     artifacts.update(current);
     planView.update(current);
@@ -497,7 +501,6 @@ export function apply(ctx) {
     if(viewMode==='trace'){
       trajectory.render(conversation,current,()=>{
         artifacts.close();
-        workbench.close();
       });
       restoreScrollPosition(conversation,conversationPosition);
       if(!liveDurations.length)clearDurations();
@@ -594,9 +597,19 @@ export function apply(ctx) {
       }
       if(response || liveAnswer){
         const answer=document.createElement('div');answer.className='final-answer';
-        if(response)artifacts.renderDelivery(answer,run,response.content);
-        else answer.innerHTML=renderer.render(liveAnswer.text);
-        answer.querySelectorAll('.copy').forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(b.closest('.code').querySelector('code').textContent));body.append(answer);
+        turn.refreshReply=()=>{
+          const origin=run.events[0]?.page_resource;
+          const extra=response && replyExtension?.(origin, response.content);
+          if(turn.rendered && !turn.extended && !extra)return;
+          turn.rendered=true;
+          turn.extended=!!extra;
+          if(response)artifacts.renderDelivery(answer,run,extra?.summary ?? response.content);
+          else answer.innerHTML=renderer.render(liveAnswer.text);
+          answer.querySelectorAll('.copy').forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(b.closest('.code').querySelector('code').textContent));
+          if(extra?.actions)answer.append(extra.actions);
+        };
+        turn.refreshReply();
+        body.append(answer);
         if(liveAnswer && run.awaitingModel){
           const process=document.createElement('details');process.className='run-process';process.open=true;
           const summary=document.createElement('summary');summary.innerHTML=icon('chevron-right');summary.append('思考与执行过程');
@@ -613,7 +626,9 @@ export function apply(ctx) {
         const retry=document.createElement('button');retry.textContent='重试';retry.disabled=processing;turn.retry=retry;retry.onclick=async()=>{
           const session=current;
           const workspace_context=workbench.context?.(run.workdir);
-          const page_context=await navigation?.pageContext(run.workdir);
+          let page_context;
+          try { page_context=await navigation?.pageContext(run.workdir); }
+          catch(error){showError(error);return;}
           if(current!==session || activeExecution())return;
           runTurn({
             prompt:run.prompt,model_id:run.model_id,workdir:run.workdir,execution_mode:run.execution_mode,
@@ -979,8 +994,7 @@ export function apply(ctx) {
         return;
       }
       if(event.type==='app_preview_request'){
-        preview.run(event, () => current === session &&
-          !conversation.parentElement.classList.contains('has-navigation-page'));
+        preview.run(event, () => current === session);
         return;
       }
       if(event.type==='reconnecting'){
@@ -1039,7 +1053,7 @@ export function apply(ctx) {
       if(event.type==='workspace_files' && visible){
         workbench.filesChanged?.(event);
         navigation?.filesChanged(event);
-        const reveal=event.files.length && !conversation.parentElement?.matches('.has-navigation-page, .page-only');
+        const reveal=event.files.length && !run.events[0]?.page_resource && !conversation.parentElement?.matches('.page-only');
         artifacts.update(session,true,reveal ? run.id : undefined);
       }
       if(event.type==='queued')setRunStatus(execution,`排队中，前面还有 ${event.ahead} 个任务`);
@@ -1119,6 +1133,7 @@ export function apply(ctx) {
   workdir.addEventListener('change',syncWorkbench);
   ctx.onDispose(()=>workdir.removeEventListener('change',syncWorkbench));
   fetch('/api/workspace').then(r=>{if(!r.ok)throw new Error('读取工作路径失败');return r.json();}).then(data=>{defaultWorkdir=data.workspace;if(!current)setWorkdir(data.workspace);for(const path of [data.workspace,...data.directories])$('workspace-list').append(new Option(path));}).catch(showError);
+  if(notifications)ctx.onDispose(notifications.subscribe('home',renderHistory));
   let savedSession;
   try { savedSession=sessionStorage.getItem(sessionKey); } catch {}
   if(savedSession){

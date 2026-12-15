@@ -1,6 +1,6 @@
 import {button, element, icon} from './ui.js';
 
-export function createGallery(gallery, editors, newProject) {
+export function createGallery(gallery, editors, newProject, add) {
   const toolbar = element('div', 'creation-toolbar');
   const filters = element('div', 'creation-filters');
   const search = element('input');
@@ -9,7 +9,11 @@ export function createGallery(gallery, editors, newProject) {
   search.setAttribute('aria-label', search.placeholder);
   const field = element('label');
   field.append(icon('search'), search);
-  toolbar.append(filters, field);
+  const actions = element('div', 'creation-heading-actions');
+  actions.append(field, add);
+  const categories = element('div', 'creation-categories');
+  categories.append(filters);
+  toolbar.append(categories, actions);
   const list = element('ul', 'creation-projects');
   const empty = element('div', 'creation-empty');
   const start = button('新建第一个项目', 'rail-page-action', 'plus');
