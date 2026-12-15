@@ -14,16 +14,6 @@
   --evolution-selection: #90b4ff28;
   --evolution-link: #adcbff;
 }
-.rail-link.has-rail-badge::after {
-  content: '';
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #d99a35;
-}
 .evolution-trial-label {
   font-size: 10px;
   font-weight: 650;

@@ -154,14 +154,17 @@ class Creation:
         return {'revision': revision + 1}
 
     def context(self, payload, session_id):
+        if not isinstance(payload, dict) or session_id != SESSION_PREFIX + str(payload.get('id')):
+            raise ValueError('会话与创作项目不匹配')
+        return self.page_context(payload)
+
+    def page_context(self, payload):
         if not isinstance(payload, dict) or set(payload) != {'id', 'revision', 'sketch'}:
             raise ValueError('创作项目参数有误')
         try:
             project = self.get(payload['id'])
         except KeyError as error:
             raise ValueError('创作项目不存在') from error
-        if session_id != project['session_id']:
-            raise ValueError('会话与创作项目不匹配')
         if type(payload['revision']) is not int or payload['revision'] != project['revision']:
             raise ValueError('项目已更新，请重新打开后再发送')
         template = TEMPLATES[project['template']]

@@ -1,7 +1,7 @@
 import {element, icon} from '../workbench/dom.js';
 
 export const name = 'schedules';
-export const inject = ['navigation.ui'];
+export const inject = ['navigation.ui', 'notifications.ui'];
 
 const formatTime = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'medium', timeStyle: 'short'});
 
@@ -39,6 +39,10 @@ export function apply(ctx) {
         const timing = job.enabled ? '下次运行 ' + formatTime.format(time) : '已结束';
         const interval = job.interval_seconds ? ' · 每 ' + job.interval_seconds + ' 秒' : ' · 单次';
         content.append(element('strong', '', job.prompt), element('p', '', timing + interval));
+        if (job.finished_at) {
+          const result = {response: '完成', error: '失败', cancelled: '取消', interrupted: '中断'}[job.last_result];
+          content.append(element('p', '', '最近执行' + result + ' · ' + formatTime.format(job.finished_at * 1000)));
+        }
         if (job.last_error) content.append(element('p', 'schedule-error', job.last_error));
         row.append(content);
         return row;
@@ -51,6 +55,9 @@ export function apply(ctx) {
   }
 
   refresh.onclick = load;
+  ctx.onDispose(ctx.get('notifications.ui').subscribe('schedules', () => {
+    if (!panel.hidden) load();
+  }));
   ctx.onDispose(ctx.get('navigation.ui').register({
     id: 'schedules', panel,
     context: () => ({total: jobs.length, schedules: jobs.slice(0, 30).map(

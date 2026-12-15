@@ -10,7 +10,7 @@ from ..observability.logging import get_logger
 from ..base import BuiltinPlugin
 from ..messaging.inbox import Inbox
 from ..messaging.outbox import Outbox
-from ..messaging.message_processor import MessageProcessor
+from ..messaging.message_processor import MessageProcessor, TERMINAL_EVENTS
 
 log = get_logger(__name__)
 
@@ -25,16 +25,33 @@ class Scheduler:
         self.wakeup = asyncio.Event()
         self.runner = self.sender = None
         self.active = {}
+        self.listeners = set()
         self.db.execute('''CREATE TABLE IF NOT EXISTS schedules (
             id TEXT PRIMARY KEY, session_id TEXT NOT NULL, prompt TEXT NOT NULL,
             model_id TEXT, next_at REAL NOT NULL, interval_seconds REAL,
             enabled INTEGER NOT NULL DEFAULT 1, last_error TEXT)''')
+        self.db.execute("""CREATE TABLE IF NOT EXISTS schedule_results (
+            job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, finished_at REAL NOT NULL)""")
         self.db.commit()
 
+    def on_result(self, listener):
+        self.listeners.add(listener)
+        return lambda: self.listeners.discard(listener)
+
+    def _finish(self, job_id, kind, error=None):
+        with self.db:
+            if not self.db.execute('UPDATE schedules SET last_error=? WHERE id=?',
+                                   (error, job_id)).rowcount:
+                return
+            self.db.execute('INSERT OR REPLACE INTO schedule_results VALUES (?,?,?)',
+                            (job_id, kind, time.time()))
+        for listener in tuple(self.listeners):
+            listener(kind)
+
     def list(self):
-        columns = ('id', 'session_id', 'prompt', 'model_id', 'next_at', 'interval_seconds', 'enabled', 'last_error')
+        columns = ('id', 'session_id', 'prompt', 'model_id', 'next_at', 'interval_seconds', 'enabled', 'last_error', 'last_result', 'finished_at')
         return [dict(zip(columns, row)) for row in self.db.execute(
-            'SELECT id,session_id,prompt,model_id,next_at,interval_seconds,enabled,last_error FROM schedules ORDER BY next_at')]
+            'SELECT id,session_id,prompt,model_id,next_at,interval_seconds,enabled,last_error,kind,finished_at FROM schedules LEFT JOIN schedule_results ON job_id=id ORDER BY next_at')]
 
     def create(self, payload):
         if not isinstance(payload, dict) or set(payload) - {'prompt', 'next_at', 'interval_seconds', 'model_id'}:
@@ -63,6 +80,7 @@ class Scheduler:
         with self.db:
             if not self.db.execute('DELETE FROM schedules WHERE id=?', (job_id,)).rowcount:
                 raise KeyError('定时任务不存在')
+            self.db.execute('DELETE FROM schedule_results WHERE job_id=?', (job_id,))
         self.wakeup.set()
 
     async def start(self):
@@ -82,8 +100,12 @@ class Scheduler:
     async def _drain(self):
         while True:
             event = await self.outbox.receive()
-            if event.get('type') in ('response', 'error', 'cancelled'):
-                self.active.pop(event.get('run_id'), None)
+            kind = event.get('type')
+            if kind in TERMINAL_EVENTS:
+                job_id = self.active.pop(event.get('run_id'), None)
+                if job_id:
+                    error = str(event.get('message') or '执行失败')[:500] if kind == 'error' else None
+                    self._finish(job_id, kind, error)
 
     async def _run(self):
         while True:
@@ -104,7 +126,7 @@ class Scheduler:
         # Skip missed intervals and never replay an already dispatched occurrence.
         next_at = job['next_at'] + (math.floor((now - job['next_at']) / interval) + 1) * interval if interval else job['next_at']
         with self.db:
-            self.db.execute('UPDATE schedules SET next_at=?,enabled=?,last_error=NULL WHERE id=?',
+            self.db.execute('UPDATE schedules SET next_at=?,enabled=? WHERE id=?',
                             (next_at, int(interval is not None), job['id']))
         if job['id'] in self.active.values():
             return
@@ -120,8 +142,7 @@ class Scheduler:
         except Exception as exc:
             self.active.pop(run_id, None)
             log.exception('Scheduled task dispatch failed id={}', job['id'])
-            with self.db:
-                self.db.execute('UPDATE schedules SET last_error=? WHERE id=?', (str(exc)[:500], job['id']))
+            self._finish(job['id'], 'error', str(exc)[:500])
 
 
 class SchedulerPlugin(BuiltinPlugin):

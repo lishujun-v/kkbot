@@ -50,11 +50,15 @@ KKApps 通过 `publish_app` 暂存和校验工作区的构建产物，再发布�
 
 KKApps 插件通过 Cordis 暴露 `web.kkapps.storage`。隔离源中的文档启动时注入本应用的存储快照和写入凭证，保留 `localStorage` 的同步读写接口，后台通过专用路由异步保存。凭证绑定应用 ID，普通资源请求只能读取静态内容。数据库位于 `~/.kkbot/app-data/storage.sqlite3`，每个应用 ID 独立计入 5 MiB 配额，应用广场与侧栏预览共享该应用的数据。
 
-旧版 KKApps 应用清单中的 `agent` 字段会被忽略，旧包仍可作为独立应用打开。主界面的创作中心由独立 `creation` Cordis 插件管理。插件使用 SQLite 持久化项目、分节笔记和画板笔迹，以项目修订号防止覆盖其他标签页的编辑。WebUI 确认保存后，调用主聊天 WebSocket 并附上项目 ID、修订号和可选 PNG 附件。服务端从项目数据库重读背景，绑定独立会话与产物目录，沿用正式的模型、会话、审批和工具装配。草图复用主聊天的多模态附件，项目资料只注入本轮，按普通运行规则记录轨迹。
+旧版 KKApps 应用清单中的 `agent` 字段会被忽略，旧包仍可作为独立应用打开。主界面的创作中心由独立 `creation` Cordis 插件管理。插件使用 SQLite 持久化项目、分节笔记和画板笔迹，以项目修订号防止覆盖其他标签页的编辑。WebUI 确认保存后，调用主聊天 WebSocket 并附上项目 ID、修订号和可选 PNG 附件。服务端从项目数据库重读背景，为当前会话的这一轮绑定项目产物目录，沿用正式的模型、会话、审批和工具装配。草图复用主聊天的多模态附件，项目资料只注入本轮，按普通运行规则记录轨迹。
 
 ## 功能页与对话同屏
 
-导航插件管理共享的右侧面板和分隔线。Agent 工具栏只占左列，功能页从右列顶部开始。收起对话时展开按钮移入功能页的顶层 header。使用自定义工具栏的页面通过 `chatHost()` 返回按钮挂载点，挂载点应在内容刷新时保留。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作中心项目通过 `ownChat` 切换到项目独立会话，沿用原有修订号、草图和修改建议协议。
+Web Server 的 `notifications` 插件通过 Cordis 依赖 `message.outbox` 和 `task.scheduler`，提供 `web.notifications`。Outbox 的 `observe(callback)` 订阅实时事件，调度器的 `on_result(callback)` 订阅派发失败及执行终态，可选的讨论路由安装器返回同类订阅函数。订阅均返回清理函数。定时任务的 `schedule_results` 按任务覆盖保存最后一次结果，`/api/schedules` 增加 `last_result` 和 `finished_at`。新业务只需通过服务记录页面、事件种类和可选的会话 ID，避免保留消息正文。
+
+只读同源 WebSocket `/api/notifications` 在连接和变化时发送当前服务实例的 `epoch`、最多 100 条合并后的 `latest` 和未决的 `pending`。前端 `notifications.ui` 按版本在 localStorage 同步已读，页面插件可用 `subscribe(page, callback)` 刷新可见内容。普通更新按页面合并，首页细分到会话。待处理请求只在解决或执行结束时移除。自我进化的 /api/evolution/indicator 和队列概览保留 attention 总数，并提供 updates（任务 ID 与状态版本组合）。evolution.indicator 统一处理轮询和页面刷新，按版本在浏览器记录已读，仅对新的待处理状态显示红点。徽标统一由 `navigation.ui.badge` 渲染，独立于懒加载页面的样式。
+
+导航插件管理共享的右侧面板和分隔线。Agent 工具栏只占左列，功能页从右列顶部开始。收起对话时展开按钮移入功能页的顶层 header。使用自定义工具栏的页面通过 `chatHost()` 返回按钮挂载点，挂载点应在内容刷新时保留。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作项目沿用首页会话，通过 page_context.resource 提交项目 ID、修订号和草图路径，由创作插件校验并加载资料。排队和启动事件的 page_resource 只记录页面和项目 ID，回放时用于匹配操作，避免把项目目录恢复为首页工作目录。原 creation 字段仍要求匹配独立会话。页面通过 chat.replies.attach 为对应回复提供加入笔记和修改建议操作，退出项目时解除绑定。
 
 同源 WebSocket 的 `page_context`、`workspace_context` 和 `creation` 互斥。Cordis 服务 `web.workbench` 校验页面标识及快照上限，资料空间文件另按工作空间规则读取。页面数据仅作为本轮不可信背景，不改变任务目录或权限。KKApps 的宿主使用一次性 MessageChannel 请求沙箱内的界面标签，脚本验证父窗口和来源，排除隐藏、可编辑和 `data-private` 区域。200 毫秒未应答则仅传应用清单信息。应用没有调用 Agent 的接口。
 

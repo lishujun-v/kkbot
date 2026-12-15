@@ -107,7 +107,7 @@ export function turnList(scroller, container, refresh, release) {
       }
     }
   }
-  return {update, dispose() {
+  return {update, forEach: callback => mounted.forEach(callback), dispose() {
     if (frame) cancelAnimationFrame(frame);
     observer?.disconnect();
     scroller.removeEventListener('scroll', schedule);

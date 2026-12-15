@@ -147,8 +147,6 @@
   opacity: 1;
   transform: translateY(-50%) scaleY(1);
 }
-.workspace.has-navigation-page > :not(.page-dock),
-.workspace.has-navigation-page > #composer,
 .page-dock > .navigation-page[hidden] { display: none; }
 .page-dock > .navigation-page {
   display: flex;
@@ -448,3 +446,33 @@
   .sidebar { --sidebar-row: 34px; }
   .sidebar #history { padding-top: 10px; }
 }
+
+/* Activity belongs to the rail, including destinations whose CSS is still deferred. */
+.rail-link.has-rail-badge::after, .sidebar .history-notice {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e65348;
+  pointer-events: none;
+}
+.rail-link.has-rail-badge::after {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 7px);
+  box-shadow: 0 0 0 1.5px var(--app-sidebar);
+}
+.rail-link[data-badge=action]::after {
+  content: attr(data-count) / "";
+  box-sizing: border-box;
+  min-width: 15px;
+  width: auto;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: #c83631;
+  color: #fff;
+  font: 700 10px/15px system-ui, sans-serif;
+}
+.sidebar .history-notice { flex: none; margin-inline: 2px 8px; }

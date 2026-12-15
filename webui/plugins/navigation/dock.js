@@ -53,16 +53,15 @@ export function createDock(workspace) {
     layout();
   }
   toggle.onclick = () => setChat(toggle.getAttribute('aria-expanded') !== 'true');
-  return {container: dock, setChat, reveal: () => closeExtras?.(), attach(toolbar, close) {
+  return {container: dock, layout, revealPage: () => { if (compact) setChat(false); else closeExtras?.(); }, setChat, reveal: () => closeExtras?.(), attach(toolbar, close) {
     chatToolbar = toolbar;
     closeExtras = close;
     geometry = bindRightPanel(null, workspace, dock, divider, 'page');
     layout();
-  }, show(entry, ownChat) {
+  }, show(entry) {
     dock.hidden = !entry;
-    const next = ownChat ? null : entry;
-    if (next !== current) {
-      current = next;
+    if (entry !== current) {
+      current = entry;
       mobileChat = false;
       geometry?.endDrag();
       if (entry) closeExtras?.();

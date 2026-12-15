@@ -1,7 +1,7 @@
 import {element, icon} from '../workbench/dom.js';
 
 export const name = 'evolution';
-export const inject = ['navigation.ui'];
+export const inject = ['navigation.ui', 'evolution.indicator'];
 
 const API = '/api/evolution';
 const statusNames = {
@@ -644,7 +644,7 @@ export function apply(ctx) {
       }
       if (!board) notice.textContent = '';
       board = fresh;
-      nav.badge('evolution', fresh.attention);
+      ctx.get('evolution.indicator').update(fresh);
       if (location.hash === '#evolution/new' && !dialog.open && !fresh.preview) {
         const raw = sessionStorage.getItem('kkbot:evolution:draft');
         if (raw) {

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from functools import partial
 
+from ..notifications import NOTIFICATIONS
 from ..observability.logging import get_logger
 from ...cordis import Runtime
 from ..artifacts.http import serve_file
@@ -108,7 +109,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
 
     async def start_services(_app):
         nonlocal scheduler, evolution, artifacts, detach_scope
-        arguments = dict(workspace=paths.workspace, apps=apps_directory, sessions=sessions, execute=execute,
+        arguments = dict(discussion_updates=discussion_updates, workspace=paths.workspace, apps=apps_directory, sessions=sessions, execute=execute,
                          model_factory=model_factory, settings=store, lanes=session_lanes,
                          resolve_workspace=resolve_workspace, routed=True, data_dir=paths.data,
                          load_model=load_model, foreground=lambda: bool(foreground_streams))
@@ -217,6 +218,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                 return web.json_response({'error': '任务运行期间不能修改会话'}, status=409)
             if request.method == 'DELETE':
                 sessions.delete(session_id)
+                app_scope.get_service(NOTIFICATIONS).remove_session(session_id)
             else:
                 sessions.rename(session_id, (await request.json()).get('title'))
             return web.json_response({'ok': True})
@@ -290,7 +292,9 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
             value = await request.json()
             if not isinstance(value, dict) or set(value) != {'enabled'}:
                 raise ValueError('插件状态无效')
-            return web.json_response({'plugins': await plugin_manager['change'](request.match_info['name'], value['enabled'])})
+            plugins = await plugin_manager['change'](request.match_info['name'], value['enabled'])
+            app_scope.get_service(NOTIFICATIONS).record('plugins', 'plugins')
+            return web.json_response({'plugins': plugins})
         except (ValueError, TypeError, KeyError, json.JSONDecodeError, RuntimeError) as exc:
             return web.json_response({'error': str(exc)}, status=400)
 
@@ -470,6 +474,7 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                     background = ''
                     if 'kkapps' in data:
                         raise ValueError('KKApps 应用对话已停用')
+                    page_resource = None
                     workspace_chat = 'workspace_context' in data
                     page_chat = 'page_context' in data
                     if page_chat and (workspace_chat or 'creation' in data):
@@ -489,10 +494,18 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
                     elif workspace_chat or page_chat:
                         if request.headers.get('Origin') != f'{request.scheme}://{request.host}':
                             raise ValueError('工作空间对话需要同源宿主')
-                        background = await asyncio.to_thread(
-                            app_scope.get_service('web.workbench').context, workdir,
-                            data['page_context' if page_chat else 'workspace_context'], page=page_chat)
-                    processor.submit(background=background, capture_changes=workspace_chat,
+                        selection = data['page_context' if page_chat else 'workspace_context']
+                        if page_chat and isinstance(selection, dict) and 'resource' in selection:
+                            if selection.get('page') != 'creation' or 'files' in selection:
+                                raise ValueError('功能页项目背景无效')
+                            background, directory = await asyncio.to_thread(
+                                app_scope.get_service(CREATION).page_context, selection['resource'])
+                            workdir = resolve_workspace(str(directory))
+                            page_resource = {'page': 'creation', 'id': selection['resource']['id']}
+                        else:
+                            background = await asyncio.to_thread(
+                                app_scope.get_service('web.workbench').context, workdir, selection, page=page_chat)
+                    processor.submit(background=background, capture_changes=workspace_chat, page_resource=page_resource,
                                      run_id=run_id, session_id=session_id, prompt=prompt, history=history,
                                      model=model, workdir=workdir, model_id=model_id,
                                      execution_mode=data.get('execution_mode', 'safe'), agent_mode=data.get('agent_mode', 'react'),
@@ -608,10 +621,13 @@ def create_app(*, store, model_factory, agent_run, paths, inspection=None, sessi
 
     app.router.add_get('/api/workbench/task-board', task_board_api)
     app.router.add_put('/api/workbench/task-board', task_board_api)
+    async def notifications(request):
+        return await app_scope.get_service(NOTIFICATIONS).connect(request, sockets)
+
+    app.router.add_get('/api/notifications', notifications)
     app.router.add_get('/api/ws', socket)
     app.router.add_post('/api/run', stream)
-    if discussions:
-        discussions(app, paths)
+    discussion_updates = discussions(app, paths) if discussions else None
     async def creation_api(request):
         return await app_scope.get_service(CREATION).handle(request)
 

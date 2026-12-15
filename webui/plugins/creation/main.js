@@ -1,11 +1,10 @@
-import {createChanges} from './changes.js';
+import {createChanges, parseSuggestion} from './changes.js';
 import {createGallery} from './gallery.js';
-import {createAgent} from './agent.js';
 import {createSketch} from './sketch.js';
 import {button, element, icon, json, request} from './ui.js';
 
 export const name = 'creation';
-export const inject = ['navigation.ui', 'message.renderer', 'chat.runOptions', 'kkapps.preview'];
+export const inject = ['navigation.ui', 'chat.replies'];
 
 function editor(project, catalog, ctx, signal) {
   const template = catalog.templates[project.template];
@@ -48,7 +47,7 @@ function editor(project, catalog, ctx, signal) {
       while (version !== saved) {
         const writing = version;
         const payload = {title: project.title, notes: project.notes, strokes: project.strokes, revision: project.revision};
-          const result = await request('/' + project.id, json('PUT', payload));
+        const result = await request('/' + project.id, json('PUT', payload));
         project.revision = result.revision;
         saved = writing;
       }
@@ -84,7 +83,7 @@ function editor(project, catalog, ctx, signal) {
     changes.panel.hidden = key !== 'changes';
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.key === key));
     notes.scrollTop = 0;
-    if (narrow.matches && !agent.pane.hidden) toggleAgent(false);
+    if (page.isConnected) ctx.get('navigation.ui').revealPage();
   }
   for (const [key, label] of [['notes', '项目内容'], ['sketch', '草图'], ['changes', '修改记录']]) {
     const tab = button(label, 'creation-tab');
@@ -96,16 +95,23 @@ function editor(project, catalog, ctx, signal) {
     tabs.append(tab);
   }
 
-  const agent = createAgent({
-    project, template, signal, changes,
-    renderer: ctx.get('message.renderer'), runOptions: ctx.get('chat.runOptions'),
-    previewService: ctx.get('kkapps.preview'),
+  const view = {
+    page, save, dirty: () => version !== saved,
+    reply(origin, answer) {
+      if (origin?.page !== 'creation' || origin.id !== project.id) return;
+      if (!answer?.trim()) return;
+      const proposal = parseSuggestion(answer, template);
+      if (proposal) return {summary: proposal.summary, actions: changes.card(proposal)};
+      const add = button('加入笔记', 'rail-page-action', 'plus');
+      add.onclick = () => view.insert(answer);
+      return {actions: add};
+    },
     async prepare() {
       const snapshot = version;
       await save();
       const path = await sketch.attachment();
       if (snapshot !== version || saved !== snapshot) throw new Error('项目内容刚刚更新，请重新发送。');
-      return {id: project.id, revision: project.revision, sketch: path};
+      return {resource: {id: project.id, revision: project.revision, sketch: path}};
     },
     insert(answer) {
       const field = areas[selected];
@@ -115,14 +121,12 @@ function editor(project, catalog, ctx, signal) {
         return;
       }
       project.notes[selected] = field.value = next;
-      if (narrow.matches) {
-        toggleAgent(false);
-      }
+      show('notes');
       field.focus();
       field.setSelectionRange(next.length, next.length);
       changed();
     },
-  });
+  };
 
   const bar = element('header', 'rail-page-heading creation-project-bar');
   const back = button('创作中心', 'rail-page-action', 'arrow-left');
@@ -131,27 +135,12 @@ function editor(project, catalog, ctx, signal) {
   const caption = element('span', '', project.title);
   title.addEventListener('input', () => { caption.textContent = title.value; });
   breadcrumb.append(back, icon('chevron-right'), caption);
-  const toggle = button('打开 KKBot', 'rail-page-action', 'panel-left');
-  breadcrumb.prepend(toggle);
   bar.append(breadcrumb);
-  toggle.setAttribute('aria-controls', agent.pane.id);
-  const narrow = window.matchMedia('(max-width: 830px)');
-  function toggleAgent(open) {
-    agent.pane.hidden = !open;
-    body.classList.toggle('creation-focus-agent', open);
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.hidden = open;
-    if (open) agent.focus();
-    else agent.syncConfirmation();
-  }
-  toggle.onclick = () => toggleAgent(agent.pane.hidden);
-  agent.close.onclick = () => { toggleAgent(false); toggle.focus(); };
-  toggleAgent(!narrow.matches);
   show('notes');
-  body.append(agent.pane, bar, notes);
+  body.append(bar, notes);
   page.append(body);
   signal.addEventListener('abort', () => clearTimeout(timer), {once: true});
-  return {page, save, dirty: () => version !== saved, sync: agent.syncConfirmation};
+  return view;
 }
 
 export function apply(ctx) {
@@ -168,6 +157,7 @@ export function apply(ctx) {
   const gallery = element('div', 'creation-gallery');
   const editors = new Map();
   panel.append(back, status, gallery);
+  let detachReplies;
   let routeVersion = 0;
   let currentKey;
   let catalog;
@@ -245,7 +235,8 @@ export function apply(ctx) {
     const pending = previous?.save().catch(() => {});
     if (previous) {
       previous.page.hidden = true;
-      previous.sync();
+      detachReplies?.();
+      detachReplies = null;
     }
     currentKey = key;
     const token = ++routeVersion;
@@ -254,6 +245,7 @@ export function apply(ctx) {
       return;
     }
     gallery.hidden = Boolean(id);
+    navigation.refreshLayout();
     back.hidden = true;
     panel.classList.toggle('creation-open', Boolean(id));
     add.disabled = !catalog;
@@ -278,7 +270,8 @@ export function apply(ctx) {
           panel.append(view.page);
         }
         view.page.hidden = false;
-        view.sync();
+        detachReplies = ctx.get('chat.replies').attach(view.reply);
+        navigation.refreshLayout();
       }
       status.textContent = '';
     } catch (error) {
@@ -297,10 +290,17 @@ export function apply(ctx) {
     }
   }, {signal});
   ctx.onDispose(navigation.register({id: 'creation', panel,
-    ownChat: () => Boolean(location.hash.split('/')[1]),
-    chatHost: () => gallery.querySelector('.creation-categories'),
-    context: projects.context,
+    chatHost: () => location.hash.split('/')[1]
+      ? panel.querySelector('.creation-editor:not([hidden]) .creation-breadcrumb') ?? panel
+      : gallery.querySelector('.creation-categories'),
+    context() {
+      if (!currentKey) return projects.context();
+      const view = editors.get(currentKey);
+      if (!view) return Promise.reject(new Error('项目尚未加载，请稍后再发送。'));
+      return view.prepare();
+    },
   }));
+  ctx.onDispose(() => detachReplies?.());
   ctx.onDispose(() => listeners.abort());
   route();
 }
