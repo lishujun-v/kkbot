@@ -27,9 +27,11 @@ def test_lazy_navigation_and_windowed_chat(tmp_path):
                 await page.add_init_script("sessionStorage.setItem('kkbot.chat.session','large')")
                 await page.goto(str(host.make_url('/')))
                 await page.get_by_text('turn 499', exact=True).wait_for()
-                pages = ['materials', 'schedules', 'creation', 'evolution', 'discussion', 'kkapps']
+                pages = ['materials', 'schedules', 'creation', 'discussion', 'kkapps']
                 assert not any(url.endswith(f'/plugins/{key}/main.js') for key in pages for url in urls)
                 assert not any(url.endswith('/plugins/creation/style.css') for url in urls)
+                assert await page.locator('.rail-link[href="#plugins"],.rail-link[href="#evolution"],#plugins-page').count() == 0
+                assert not any('/plugins/evolution/' in u or '/api/evolution' in u for u in urls)
                 count = await page.locator('.message.user').count()
                 print('Visible turns on open', count)
                 assert 0 < count < 32

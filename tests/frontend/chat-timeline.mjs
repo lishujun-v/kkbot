@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {buildTimeline, groupTimeline, streamingAnswer, isThinkingActive, captureScrollPosition, restoreScrollPosition, formatTokenCount, formatContextUsage, formatTurnUsage, latestModelUsage, contextUsageView} from '../../webui/plugins/chat/main.js';
-import {eventTime, formatDuration, processTiming, runTiming} from '../../webui/plugins/chat/timing.js';
+import {buildTimeline, groupTimeline, streamingAnswer, isThinkingActive, captureScrollPosition, restoreScrollPosition, formatTokenCount, formatContextUsage, formatTurnUsage, latestModelUsage, contextUsageView} from '../../kkbot/webui/plugins/chat/main.js';
+import {eventTime, formatDuration, processTiming, runTiming} from '../../kkbot/webui/plugins/chat/timing.js';
 assert.equal(formatTokenCount(999),'999');
 assert.equal(formatTokenCount(12000),'12k');
 assert.equal(formatTokenCount(12234),'12.2k');

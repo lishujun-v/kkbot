@@ -11,7 +11,7 @@ class FakeSocket {
 }
 globalThis.WebSocket = FakeSocket;
 globalThis.location = {protocol: 'http:', host: '127.0.0.1:8765'};
-const {startRun, resumeRun, answerQuestion, updateRunSettings} = await import('../../webui/transport.js');
+const {startRun, resumeRun, answerQuestion, updateRunSettings} = await import('../../kkbot/webui/transport.js');
 const events = [];
 startRun('hello', [], event => events.push(event), 'session');
 const socket = FakeSocket.instances[0];

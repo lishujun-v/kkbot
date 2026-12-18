@@ -1,0 +1,4 @@
+{$CONNECT_DOMAIN} {
+    reverse_proxy /signal signal:8080
+    respond 404
+}

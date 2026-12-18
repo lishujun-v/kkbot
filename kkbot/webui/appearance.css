@@ -1,0 +1,96 @@
+/* One neutral canvas for all routes and overlays. Component alpha never affects content. */
+:root {
+  color-scheme: light;
+  --app-canvas: #f6f6f6;
+  --app-text: #222;
+  --app-muted: #555;
+  --app-edge: #0003;
+  --app-hover: #0000000d;
+  --app-selected: #0000001a;
+  --app-primary: #282828;
+  --app-on-primary: #fff;
+  --app-panel-rgb: 255 255 255;
+  --app-sidebar-rgb: 229 229 229;
+  --app-wallpaper-strength: .43;
+  --app-modal-scrim: #0004;
+  --app-panel: rgb(var(--app-panel-rgb) / var(--surface-opacity));
+  --app-sidebar: rgb(var(--app-sidebar-rgb) / var(--surface-opacity));
+  --app-overlay: rgb(var(--app-panel-rgb) / calc(.42 + .56 * var(--surface-opacity)));
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --app-canvas: #191919;
+  --app-text: #eee;
+  --app-muted: #c2c2c2;
+  --app-edge: #fff3;
+  --app-hover: #ffffff12;
+  --app-selected: #ffffff24;
+  --app-primary: #e8e8e8;
+  --app-on-primary: #222;
+  --app-panel-rgb: 36 36 36;
+  --app-sidebar-rgb: 31 31 31;
+  --app-wallpaper-strength: .34;
+  --app-modal-scrim: #0005;
+}
+
+:root,
+:root body,
+:root[data-theme=dark] body {
+  background: var(--app-canvas);
+  color: var(--app-text);
+  accent-color: var(--app-primary);
+}
+
+:root :focus-visible { outline-color: var(--app-primary); }
+::selection { background: var(--app-primary); color: var(--app-on-primary); }
+
+.app-wallpaper {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--wallpaper-blur, 0px));
+  width: calc(100% + 2 * var(--wallpaper-blur, 0px));
+  height: calc(100% + 2 * var(--wallpaper-blur, 0px));
+  object-fit: cover;
+  filter: blur(var(--wallpaper-blur, 0px));
+  opacity: calc(var(--wallpaper-opacity, 0) * var(--app-wallpaper-strength));
+  pointer-events: none;
+}
+
+:root .app .workspace {
+  background: transparent;
+}
+
+:root .app .sidebar-shell .sidebar,
+:root #settings-dialog .settings-layout .settings-nav {
+  background: var(--app-sidebar);
+  border-color: var(--app-edge);
+}
+
+:root #settings-dialog .settings-nav .settings-nav-item[aria-current=page] {
+  color: var(--app-text);
+  background: var(--app-selected);
+}
+
+:root #settings-dialog input:is([type=range], [type=checkbox]),
+:root #background-controls input[type=range] { accent-color: var(--app-primary); }
+
+:root .app .workspace #composer,
+:root .app .workspace .run-process,
+.workspace .discussion-board,
+.workspace .workbench-terminal {
+  background: var(--app-panel);
+}
+
+:root body dialog:is(#settings-dialog, .project-picker, .trajectory-dialog, .discussion-dialog, :modal),
+:root .app .workspace :is(.composer-picker-menu, .slash-command-list, .model-picker-menu,
+  .floating-panel, .approval-card, .right-panel, .trace-detail-panel, .discussion-setup-content),
+:root .app :is(.flow, .history-actions) {
+  background: var(--app-overlay);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+:root body dialog:is(#settings-dialog, :modal)::backdrop {
+  background: var(--app-modal-scrim);
+}

@@ -36,3 +36,30 @@ def load_display(path, session, through):
         for run in session['runs']:
             run['events'] = list(display_events(db, run['id'], through))
     return session
+
+
+def load_summaries(path, pairs, details):
+    """Read one bounded page without inflating archived checkpoints or deltas."""
+    result = {}
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+        db.execute('BEGIN')
+        for session, run in pairs:
+            row = db.execute("""
+                SELECT r.prompt,r.status,r.started,s.title FROM runs r
+                JOIN sessions s ON s.id=r.session_id WHERE s.id=? AND r.id=?
+            """, (session, run)).fetchone()
+            if not row:
+                continue
+            result[run] = dict(prompt=row[0], status=row[1], started=row[2], title=row[3])
+            if details:
+                events = db.execute("""
+                    SELECT json_extract(data,'$.type'), json_extract(data,'$.tool'),
+                           CASE WHEN json_extract(data,'$.type')='response'
+                                THEN substr(json_extract(data,'$.content'),1,32001) END,
+                           json_type(data,'$.content.error')
+                    FROM events WHERE run_id=? AND json_extract(data,'$.type')
+                    IN ('response','tool_start','tool_result') ORDER BY seq DESC LIMIT 81
+                """, (run,))
+                result[run]['events'] = [dict(type=k, tool=t, text=v, failed=e not in (None, 'null'))
+                                         for k, t, v, e in reversed(events.fetchall())]
+    return result

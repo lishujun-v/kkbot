@@ -69,7 +69,7 @@ def workspace_context(files, root, selection):
 
 PAGES = {
     'materials': '资料空间', 'schedules': '定时任务', 'creation': '创作中心',
-    'evolution': '自我进化', 'plugins': '插件', 'discussion': '讨论空间', 'kkapps': 'KKApps',
+    'discussion': '讨论空间', 'kkapps': 'KKApps',
 }
 PAGE_GUIDANCE = Path(__file__).with_name('page_context.md')
 

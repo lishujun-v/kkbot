@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {planSnapshot} from '../../webui/plugins/plan-view/main.js';
+import {planSnapshot} from '../../kkbot/webui/plugins/plan-view/main.js';
 
 assert.equal(planSnapshot({events:[]}), null);
 const run = {status:'running', events:[

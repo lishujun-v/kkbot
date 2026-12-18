@@ -1,7 +1,7 @@
 """Persistent, server-owned scheduled agent tasks."""
 import asyncio
+import json
 import math
-import os
 import time
 import uuid
 from pathlib import Path
@@ -13,6 +13,12 @@ from ..messaging.outbox import Outbox
 from ..messaging.message_processor import MessageProcessor, TERMINAL_EVENTS
 
 log = get_logger(__name__)
+SCHEDULER = 'task.scheduler'
+JOB_COLUMNS = ('id', 'session_id', 'prompt', 'model_id', 'next_at', 'interval_seconds',
+               'enabled', 'last_error', 'last_result', 'finished_at')
+JOB_QUERY = '''SELECT id,session_id,prompt,model_id,next_at,interval_seconds,
+               enabled,last_error,kind,finished_at
+               FROM schedules LEFT JOIN schedule_results ON job_id=id'''
 
 
 class Scheduler:
@@ -49,11 +55,19 @@ class Scheduler:
             listener(kind)
 
     def list(self):
-        columns = ('id', 'session_id', 'prompt', 'model_id', 'next_at', 'interval_seconds', 'enabled', 'last_error', 'last_result', 'finished_at')
-        return [dict(zip(columns, row)) for row in self.db.execute(
-            'SELECT id,session_id,prompt,model_id,next_at,interval_seconds,enabled,last_error,kind,finished_at FROM schedules LEFT JOIN schedule_results ON job_id=id ORDER BY next_at')]
+        return [dict(zip(JOB_COLUMNS, row)) for row in self.db.execute(JOB_QUERY + ' ORDER BY next_at')]
 
-    def create(self, payload):
+    def page(self, after, limit):
+        return [dict(zip(JOB_COLUMNS, row)) for row in self.db.execute(
+            JOB_QUERY + ' WHERE id>? ORDER BY id LIMIT ?', (after, limit))]
+
+    def get(self, job_id):
+        row = self.db.execute(JOB_QUERY + ' WHERE id=?', (job_id,)).fetchone()
+        if row is None:
+            raise KeyError('定时任务不存在')
+        return dict(zip(JOB_COLUMNS, row))
+
+    def _validate(self, payload):
         if not isinstance(payload, dict) or set(payload) - {'prompt', 'next_at', 'interval_seconds', 'model_id'}:
             raise ValueError('定时任务格式无效')
         prompt, when = payload.get('prompt'), payload.get('next_at')
@@ -69,12 +83,56 @@ class Scheduler:
             raise ValueError('模型标识无效')
         # Validate the profile before accepting a task.
         self.settings.select(model_id) if model_id is not None else self.settings.load()
+        return prompt, float(when), interval, model_id
+
+    def create(self, payload):
+        prompt, when, interval, model_id = self._validate(payload)
         job_id = uuid.uuid4().hex
         with self.db:
             self.db.execute('INSERT INTO schedules VALUES (?,?,?,?,?,?,1,NULL)',
-                            (job_id, 'schedule-' + job_id, prompt, model_id, float(when), interval))
+                            (job_id, 'schedule-' + job_id, prompt, model_id, when, interval))
         self.wakeup.set()
-        return next(row for row in self.list() if row['id'] == job_id)
+        return self.get(job_id)
+
+    def update(self, job_id, payload):
+        job = self.get(job_id)
+        prompt, when, interval, _ = self._validate(dict(payload, model_id=job['model_id']))
+        with self.db:
+            self.db.execute('UPDATE schedules SET prompt=?,next_at=?,interval_seconds=? WHERE id=?',
+                            (prompt, when, interval, job_id))
+        self.wakeup.set()
+
+    @staticmethod
+    def _next_occurrence(job, now):
+        when, interval = job['next_at'], job['interval_seconds']
+        return when + (math.floor((now - when) / interval) + 1) * interval
+
+    def set_enabled(self, job_id, enabled):
+        job = self.get(job_id)
+        when, now = job['next_at'], time.time()
+        if enabled and not job['enabled'] and when <= now:
+            if job['interval_seconds'] is None:
+                return False
+            when = self._next_occurrence(job, now)
+        with self.db:
+            self.db.execute('UPDATE schedules SET next_at=?,enabled=? WHERE id=?',
+                            (when, int(enabled), job_id))
+        self.wakeup.set()
+        return True
+
+    def is_active(self, job_id):
+        return job_id in self.active.values()
+
+    def run_now(self, job_id):
+        job = self.get(job_id)
+        if self.is_active(job_id):
+            return 'active'
+        now = time.time()
+        if job['enabled'] and (job['interval_seconds'] is None or job['next_at'] <= now):
+            self._advance(job, now)
+        admitted = self._dispatch(job)
+        self.wakeup.set()
+        return 'ok' if admitted else 'dispatch_failed'
 
     def delete(self, job_id):
         with self.db:
@@ -83,9 +141,22 @@ class Scheduler:
             self.db.execute('DELETE FROM schedule_results WHERE job_id=?', (job_id,))
         self.wakeup.set()
 
+    async def handle(self, request):
+        from aiohttp import web
+        if request.method == 'GET':
+            return web.json_response({'schedules': self.list()})
+        if request.method == 'DELETE':
+            try:
+                self.delete(request.match_info['schedule_id'])
+            except KeyError:
+                return web.json_response({'error': '定时任务不存在'}, status=404)
+            return web.json_response({'ok': True})
+        try:
+            return web.json_response(self.create(await request.json()), status=201)
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            return web.json_response({'error': str(exc)}, status=400)
+
     async def start(self):
-        if os.environ.get('KKBOT_EVOLUTION_PREVIEW_ROOT'):
-            return
         self.runner = asyncio.create_task(self._run(), name='kkbot-scheduler')
         self.sender = asyncio.create_task(self._drain(), name='kkbot-scheduler-outbox')
 
@@ -113,7 +184,9 @@ class Scheduler:
             now = time.time()
             due = [job for job in self.list() if job['enabled'] and job['next_at'] <= now]
             for job in due:
-                await self._dispatch(job, now)
+                self._advance(job, now)
+                if not self.is_active(job['id']):
+                    self._dispatch(job)
             pending = [job['next_at'] for job in self.list() if job['enabled']]
             delay = max(0.05, min(60, min(pending) - time.time())) if pending else 60
             try:
@@ -121,15 +194,15 @@ class Scheduler:
             except asyncio.TimeoutError:
                 pass
 
-    async def _dispatch(self, job, now):
+    def _advance(self, job, now):
         interval = job['interval_seconds']
         # Skip missed intervals and never replay an already dispatched occurrence.
-        next_at = job['next_at'] + (math.floor((now - job['next_at']) / interval) + 1) * interval if interval else job['next_at']
+        next_at = self._next_occurrence(job, now) if interval else job['next_at']
         with self.db:
             self.db.execute('UPDATE schedules SET next_at=?,enabled=? WHERE id=?',
                             (next_at, int(interval is not None), job['id']))
-        if job['id'] in self.active.values():
-            return
+
+    def _dispatch(self, job):
         run_id = uuid.uuid4().hex
         try:
             settings = self.settings.select(job['model_id']) if job['model_id'] else self.settings.load()
@@ -139,15 +212,22 @@ class Scheduler:
             self.processor.submit(run_id=run_id, session_id=job['session_id'], prompt=job['prompt'],
                                   history=[], model=self.model_factory(settings), workdir=self.workspace,
                                   model_id=job['model_id'])
+            return True
         except Exception as exc:
             self.active.pop(run_id, None)
             log.exception('Scheduled task dispatch failed id={}', job['id'])
             self._finish(job['id'], 'error', str(exc)[:500])
+            return False
 
 
 class SchedulerPlugin(BuiltinPlugin):
     name = 'scheduler'
-    provides = ('task.scheduler',)
+    provides = (SCHEDULER,)
+    web_routes = (
+        ('GET', '/api/schedules', 'task.scheduler', 'handle'),
+        ('POST', '/api/schedules', 'task.scheduler', 'handle'),
+        ('DELETE', '/api/schedules/{schedule_id}', 'task.scheduler', 'handle'),
+    )
 
     def __init__(self, config, *, sessions, execute, model_factory, settings, workspace, lanes):
         super().__init__(config)
@@ -156,7 +236,7 @@ class SchedulerPlugin(BuiltinPlugin):
     async def setup(self, ctx):
         scheduler = Scheduler(*self.args)
         await scheduler.start()
-        ctx.provide('task.scheduler', scheduler)
+        ctx.provide(SCHEDULER, scheduler)
         ctx.effect(scheduler.close)
 
 

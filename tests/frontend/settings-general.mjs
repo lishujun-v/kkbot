@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {normalizePreferences} from '../../webui/plugins/settings/general/main.js';
+import {normalizePreferences} from '../../kkbot/webui/plugins/settings/general/main.js';
 
 assert.equal(normalizePreferences({}).surface_transparency, 50);
 assert.equal(normalizePreferences({sidebar_transparency: 72}).surface_transparency, 72);
@@ -21,7 +21,7 @@ globalThis.fetch = async (url, options) => {
   return {ok:true, json:async () => saved};
 };
 globalThis.FileReader = class {readAsDataURL() {this.result = 'data:image/png;base64,YWJj'; this.onload();}};
-const {apply} = await import('../../webui/plugins/settings/general/main.js');
+const {apply} = await import('../../kkbot/webui/plugins/settings/general/main.js');
 apply({get(name) {return name === 'dom' ? {byId:element} : {register:() => () => {}};}, onDispose(){}, provide(){}});
 await new Promise(resolve => setTimeout(resolve, 0));
 element('background-file').onchange({target:{files:[{type:'image/png', size:3}], value:'selected'}});

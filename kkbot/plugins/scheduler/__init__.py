@@ -1,3 +1,3 @@
-from .main import Scheduler, SchedulerPlugin
+from .main import SCHEDULER, Scheduler, SchedulerPlugin
 
-__all__ = ['Scheduler', 'SchedulerPlugin']
+__all__ = ['SCHEDULER', 'Scheduler', 'SchedulerPlugin']

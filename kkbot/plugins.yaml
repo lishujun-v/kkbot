@@ -36,3 +36,6 @@ plugins:
   tool-catalog:
     enabled: false
     entry: kkbot.plugins.agent.tools.catalog.main:CatalogPlugin
+  desktop:
+    enabled: true
+    entry: kkbot.plugins.desktop.main:DesktopPlugin

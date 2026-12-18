@@ -1,0 +1,20 @@
+[Unit]
+Description=KKBot private WebRTC signaling
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/home/ubuntu/servers/kkbot-connect
+EnvironmentFile=/etc/kkbot-connect/signal.env
+ExecStart=/home/ubuntu/servers/kkbot-connect/venv/bin/python -B server.py
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/servers/kkbot-connect
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

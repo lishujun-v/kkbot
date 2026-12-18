@@ -53,7 +53,7 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('tool-catalog', entries)
         instances = load_plugin_registry(REGISTRY)
         self.assertEqual({p.name for p in instances}, {'logging', 'settings', 'model', 'agent', 'server', 'inspection',
-                                                       'session', 'plugin-manager', 'discussion', 'agent-sdk', 'agent-server'})
+                                                       'session', 'plugin-manager', 'discussion', 'agent-sdk', 'agent-server', 'desktop'})
         # Sinks have to exist before any plugin that logs is mounted.
         self.assertEqual(instances[0].name, 'logging')
         for name, entry in entries.items():

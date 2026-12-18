@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ...agent.context import estimate_tokens
 from ...base import Plugin
-from .display import load_display
+from .display import load_display, load_summaries
 from .blocks import archive_batch, install, read_events
 from .file_references import with_file_references
 from .plan_progress import is_plan_continuation, restore_plan
@@ -32,6 +32,8 @@ class SessionStore:
             CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
                 timestamp TEXT NOT NULL, data TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS events_by_run ON events(run_id,seq);
+            CREATE INDEX IF NOT EXISTS active_runs ON runs(id) WHERE status IN ('queued','running');
+            CREATE INDEX IF NOT EXISTS finished_runs ON runs(ended) WHERE ended IS NOT NULL;
             CREATE TABLE IF NOT EXISTS session_compactions (
                 session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
                 through_run INTEGER NOT NULL, history TEXT NOT NULL);
@@ -135,6 +137,21 @@ class SessionStore:
             item['file_references'] = json.loads(run[-1])
             result['runs'].append(item)
         return result
+
+    async def run_summaries(self, pairs, *, details=False):
+        return await asyncio.to_thread(load_summaries, self.path, pairs, details)
+
+    def task_overview(self):
+        columns = 'substr(prompt,1,200), status, started, ended'
+        active = self.db.execute(
+            f"SELECT {columns} FROM runs WHERE status IN ('queued','running') ORDER BY rowid DESC LIMIT 31"
+        ).fetchall()
+        recent = self.db.execute(
+            f"SELECT {columns} FROM runs WHERE ended IS NOT NULL ORDER BY ended DESC, rowid DESC LIMIT 20"
+        ).fetchall()
+        fields = ('preview', 'status', 'started', 'ended')
+        return dict(active=[dict(zip(fields, row)) for row in active[:30]],
+                    recent=[dict(zip(fields, row)) for row in recent], more_active=len(active) > 30)
 
     def run_status(self, session_id, run_id):
         row = self.db.execute('SELECT status FROM runs WHERE session_id=? AND id=?',

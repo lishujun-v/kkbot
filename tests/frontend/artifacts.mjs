@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {resolveDeliveryPath, workspaceFiles} from '../../webui/plugins/artifacts/main.js';
+import {resolveDeliveryPath, workspaceFiles} from '../../kkbot/webui/plugins/artifacts/main.js';
 
 const first = {type:'workspace_files',workdir:'/work',files:[
   {path:'deleted.txt',change:'added'},{path:'report.md',change:'added'}

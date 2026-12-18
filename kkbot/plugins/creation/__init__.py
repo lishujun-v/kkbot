@@ -1,3 +1,3 @@
-from .main import CREATION, CreationPlugin
+from .main import CREATION, SESSION_PREFIX, CreationPlugin
 
-__all__ = ['CREATION', 'CreationPlugin']
+__all__ = ['CREATION', 'SESSION_PREFIX', 'CreationPlugin']

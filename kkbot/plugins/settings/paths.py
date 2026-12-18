@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import os
 import shutil
-
-from ...config_io import read_mapping, yaml_text
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
+
+from ...config_io import read_mapping, yaml_text
+from ...resources import PACKAGE_ROOT
 
 
 @dataclass(frozen=True)
@@ -16,8 +17,6 @@ class AppPaths:
 
     @classmethod
     def default(cls) -> AppPaths:
-        if preview := os.environ.get('KKBOT_EVOLUTION_PREVIEW_ROOT'):
-            return cls(Path(preview))
         return cls(Path.home() / '.kkbot')
 
     @property
@@ -67,7 +66,7 @@ def initialize(paths: AppPaths | None = None, *, legacy_data: Path | None = None
     # Previous releases kept user data in the source tree. Import it only on
     # first creation and leave the originals untouched.
     if first_run:
-        old = legacy_data if legacy_data is not None else Path(__file__).resolve().parents[3] / 'data'
+        old = legacy_data if legacy_data is not None else PACKAGE_ROOT.parent / 'data'
         for source, destination in ((old / 'system_prompt.md', paths.data / 'system_prompt.md'),
                                     (old / 'system_prompt.txt', paths.data / 'system_prompt.md'),
                                     (old / 'memory.md', paths.data / 'memory.md')):

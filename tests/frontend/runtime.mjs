@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {PluginRuntime} from '../../webui/core/runtime.js';
-import * as flow from '../../webui/plugins/flow/main.js';
+import {PluginRuntime} from '../../kkbot/webui/core/runtime.js';
+import * as flow from '../../kkbot/webui/plugins/flow/main.js';
 
 const nodes = new Map();
 function element(id) {

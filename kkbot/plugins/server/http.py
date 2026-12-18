@@ -5,14 +5,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ...resources import WEBUI as ASSETS
 from ..agent.service import Config, run_agent
 from ..model.providers import create_model
 from ..sessions.commands import reject_chat_command
 from ..settings.store import SettingsStore
 from ..settings.paths import AppPaths, initialize
 
-ROOT = Path(__file__).resolve().parents[3]
-ASSETS = ROOT / 'webui'
 LOGO_URL = '/assets/kkbot-logo'
 DEFAULT_LOGO = 'kkbot-logo.png'
 LOGO_TYPES = {'.svg': 'image/svg+xml', '.png': 'image/png'}
@@ -26,9 +25,9 @@ FILES = {'/': ('index.html', 'text/html'), '/ui.css': ('ui.css', 'text/css'), '/
          '/discussion.css': ('discussion.css', 'text/css'),
          '/plugins/kkapps/style.css': ('plugins/kkapps/style.css', 'text/css'),
          '/plugins/creation/style.css': ('plugins/creation/style.css', 'text/css'),
-         '/plugins/evolution/style.css': ('plugins/evolution/style.css', 'text/css'),
          '/plugins/materials/style.css': ('plugins/materials/style.css', 'text/css'),
          '/plugins/settings/models/style.css': ('plugins/settings/models/style.css', 'text/css'),
+         '/plugins/settings/devices/style.css': ('plugins/settings/devices/style.css', 'text/css'),
          '/appearance.css': ('appearance.css', 'text/css'),
          '/workbench.css': ('workbench.css', 'text/css'),
          '/plugins/task-board/board.html': ('plugins/task-board/board.html', 'text/html'),
@@ -39,6 +38,7 @@ FILES = {'/': ('index.html', 'text/html'), '/ui.css': ('ui.css', 'text/css'), '/
          '/assets/workspace.svg': ('assets/workspace.svg', 'image/svg+xml'),
          '/assets/icons.svg': ('assets/icons.svg', 'image/svg+xml'),
          '/assets/kkbot-mark.png': ('assets/kkbot-mark.png', 'image/png'),
+         '/composition.js': ('composition.js', 'text/javascript'),
          '/main.js': ('main.js', 'text/javascript'), '/transport.js': ('transport.js', 'text/javascript')}
 
 
@@ -160,10 +160,11 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
 
 
-async def serve(port=8765, *, store=None, model_factory=None, agent_run=None, inspection=None, session_factory=None, plugin_manager=None, discussions=None, logo=None):
+async def serve(port=8765, *, store=None, model_factory=None, agent_run=None, inspection=None, session_factory=None, discussions=None, logo=None,
+                configure=None, on_ready=None):
     paths = initialize()
     from .websocket import serve as serve_web
     await serve_web(port=port, store=store if store is not None else STORE,
                     model_factory=model_factory or create_model, agent_run=agent_run or run_agent,
-                    paths=paths, inspection=inspection, session_factory=session_factory, plugin_manager=plugin_manager,
-                    discussions=discussions, logo=logo)
+                    paths=paths, inspection=inspection, session_factory=session_factory,
+                    discussions=discussions, logo=logo, configure=configure, on_ready=on_ready)

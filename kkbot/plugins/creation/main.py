@@ -237,6 +237,12 @@ class Creation:
 class CreationPlugin(BuiltinPlugin):
     name = 'creation'
     provides = (CREATION,)
+    web_routes = (
+        ('GET', '/api/creation', CREATION, 'handle'),
+        ('POST', '/api/creation', CREATION, 'handle'),
+        ('GET', '/api/creation/{project_id}', CREATION, 'handle'),
+        ('PUT', '/api/creation/{project_id}', CREATION, 'handle'),
+    )
 
     def __init__(self, config, *, data_dir, workspace):
         super().__init__(config)

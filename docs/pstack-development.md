@@ -23,7 +23,7 @@ kkbot 的工作流 ID 来自 [工作流清单](../kkbot/plugins/agent/code_workf
 
 ## 专项 Skill
 
-工程 Skill 放在 [项目技能目录](../data/skills/)，统一使用 `label: 代码`。下表的来源均为上游 `skills/<name>/SKILL.md`，其中「工作流」指上表的 playbook。
+工程 Skill 放在 [项目技能目录](../kkbot/data/skills/)，统一使用 `label: 代码`。下表的来源均为上游 `skills/<name>/SKILL.md`，其中「工作流」指上表的 playbook。
 
 | kkbot Skill | pstack 来源 |
 | --- | --- |

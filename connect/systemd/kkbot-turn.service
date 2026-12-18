@@ -1,0 +1,20 @@
+[Unit]
+Description=KKBot TURN relay
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/home/ubuntu/servers/kkbot-connect
+Environment=LD_LIBRARY_PATH=/home/ubuntu/servers/kkbot-connect/turn/usr/lib/x86_64-linux-gnu
+LoadCredential=turn.conf:/etc/kkbot-connect/turn.conf
+ExecStart=/home/ubuntu/servers/kkbot-connect/turn/usr/bin/turnserver -c %d/turn.conf
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/servers/kkbot-connect
+
+[Install]
+WantedBy=multi-user.target

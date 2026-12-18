@@ -7,13 +7,13 @@ from pathlib import Path
 
 import yaml
 
+from .....resources import BUILTIN_SKILLS as PROJECT_SKILLS
 from ....observability.logging import get_logger
 from ....plugin_manager.packages import enabled_skills
 from ...task_modes import TASK_MODES
 
 log = get_logger(__name__)
 
-PROJECT_SKILLS = Path(__file__).resolve().parents[5] / 'data' / 'skills'
 MODE_LABELS = dict(zip(TASK_MODES, ('常规', '调研', '代码')))
 LABEL_MODES = {label: mode for mode, label in MODE_LABELS.items()}
 _HEADER_LIMIT = 16 * 1024

@@ -324,7 +324,7 @@ footer .mono{color:var(--ink2)}
     <div class="card"><h4><span class="n">进程级</span>Application Runtime</h4><p>在 <b>cli.py</b> 里创建，读 <b>~/.kkbot/plugins.yaml</b>。装 11 个应用级插件，负责配置、模型工厂、会话存储、插件管理、日志与依赖观测。它只负责把 <b>server</b> 服务交出去。</p></div>
     <div class="card"><h4><span class="n">服务级</span>Web Server Runtime</h4><p>变量名 <b>app_scope</b>，在 <b>create_app()</b> 里创建，挂在 aiohttp 的 <b>on_startup</b>。装 <b>SERVER_PLUGINS</b> 共 16 个：收件箱、消息处理、发件箱、审批、提问、调度、工作台、产物、KKApps、创作、进化…</p></div>
     <div class="card"><h4><span class="n">任务级</span>Task Runtime</h4><p>在 <b>run_agent()</b> 里创建，<b>Environment + 28 个能力插件 + Trace = 30 个 Fiber</b>。<b>finally</b> 里 <b>runtime.close()</b>，任务之间零共享状态，可安全并发。</p></div>
-    <div class="card"><h4><span class="n">浏览器</span>PluginRuntime</h4><p><b>webui/core/runtime.js</b>，约 60 行。<b>main.js</b> 里有一份显式清单，23 个前端插件按 <b>inject</b> 顺序启动，<b>ctx.slot()</b> 往 <b>data-slot</b> 插槽挂 DOM。不支持热卸载。</p></div>
+    <div class="card"><h4><span class="n">浏览器</span>PluginRuntime</h4><p><b>kkbot/webui/core/runtime.js</b>，约 60 行。<b>main.js</b> 里有一份显式清单，23 个前端插件按 <b>inject</b> 顺序启动，<b>ctx.slot()</b> 往 <b>data-slot</b> 插槽挂 DOM。不支持热卸载。</p></div>
     <div class="card"><h4><span class="n">契约</span>inject / provides</h4><p>插件用类属性声明「我要哪些服务」「我给哪些服务」。<b>Context.get()</b> 只允许读已声明的，<b>Context.provide()</b> 只允许写已声明的，且一个服务全局只能有一个提供方。</p></div>
     <div class="card"><h4><span class="n">状态</span>Result 而非可变对象</h4><p>节点返回 <b>Result(set=…, append=…)</b>，由 <b>apply_result()</b> 合并进任务共享状态。插件拿不到状态的裸引用，改了什么、追加了什么都在轨迹里留痕。</p></div>
   </div>
@@ -476,7 +476,7 @@ DEFAULT_PLUGINS = (
 </section>
 
 <footer>
-  <p>本页所有事实来自仓库源码：<span class="mono">kkbot/cordis.py</span> · <span class="mono">kkbot/cli.py</span> · <span class="mono">kkbot/plugins/loader.py</span> · <span class="mono">kkbot/plugins/server/composition.py</span> · <span class="mono">kkbot/plugins/agent/composition.py</span> · <span class="mono">kkbot/plugins/agent/service.py</span> · <span class="mono">kkbot/plugins/server/websocket.py</span> · <span class="mono">kkbot/plugins/messaging/*</span> · <span class="mono">webui/core/runtime.js</span>，并对照 <span class="mono">ARCHITECTURE.md</span> 与 <span class="mono">README.md</span> 校准术语。</p>
+  <p>本页所有事实来自仓库源码：<span class="mono">kkbot/cordis.py</span> · <span class="mono">kkbot/cli.py</span> · <span class="mono">kkbot/plugins/loader.py</span> · <span class="mono">kkbot/plugins/server/composition.py</span> · <span class="mono">kkbot/plugins/agent/composition.py</span> · <span class="mono">kkbot/plugins/agent/service.py</span> · <span class="mono">kkbot/plugins/server/websocket.py</span> · <span class="mono">kkbot/plugins/messaging/*</span> · <span class="mono">kkbot/webui/core/runtime.js</span>，并对照 <span class="mono">ARCHITECTURE.md</span> 与 <span class="mono">README.md</span> 校准术语。</p>
   <p>纯静态单文件，无外部依赖、无网络请求，可直接双击打开或离线分发。</p>
 </footer>
 </div>
@@ -499,7 +499,7 @@ const P_OVERVIEW = {
      s:'服务级 · aiohttp on_startup 挂载', c:'16 插件'},
     {k:'task', b:'TSK', h:'Task Runtime', m:'agent/service.py: run_agent()',
      s:'任务级 · 每个任务一份，finally 关闭', c:'30 Fiber'},
-    {k:'web', b:'WEB', h:'Browser PluginRuntime', m:'webui/core/runtime.js',
+    {k:'web', b:'WEB', h:'Browser PluginRuntime', m:'kkbot/webui/core/runtime.js',
      s:'浏览器级 · 只走 HTTP / WebSocket', c:'23 插件'}
   ],
   steps:[
@@ -515,8 +515,8 @@ const P_OVERVIEW = {
      code:'# agent/service.py\nruntime = Runtime()\nenvironment_cls, *capabilities, trace_cls = task_plugin_classes(plugins)\ninstances = [environment, *create_plugins(capabilities, plugin_configs), trace_cls({})]\nawait mount_plugins(runtime, instances)\n...\nfinally:\n    await runtime.close()'},
     {on:['task'],done:['app','server','task'],h:'任务级插件从哪来',d:'composition.py 里一个 28 项的元组就是默认能力集合；Environment 在最前提供宿主对象，Trace 在最后提供轨迹。传 plugins= 参数即可整组替换。',
      chips:[['code','agent/composition.py'],['n','DEFAULT_PLUGINS (28)'],['n','+ EnvironmentPlugin'],['n','+ TracePlugin']]},
-    {a:2,on:['web'],h:'↓ 浏览器是另一套内核',d:'webui/core/runtime.js 约 60 行，是 Cordis 思路的极简移植：按 inject 找可启动的插件、ctx.get / ctx.provide、ctx.slot 往 data-slot 挂 DOM。它和 Python 插件之间只有 HTTP / WebSocket。',
-     code:'// webui/main.js — 显式清单，只执行随包发布的可信代码\nconst runtime = new PluginRuntime({dom});\nruntime.start([navigation, flow, settings, general, models,\n  inspection, pluginSettings, help, sessions, messageRenderer, ...])'},
+    {a:2,on:['web'],h:'↓ 浏览器是另一套内核',d:'kkbot/webui/core/runtime.js 约 60 行，是 Cordis 思路的极简移植：按 inject 找可启动的插件、ctx.get / ctx.provide、ctx.slot 往 data-slot 挂 DOM。它和 Python 插件之间只有 HTTP / WebSocket。',
+     code:'// kkbot/webui/main.js — 显式清单，只执行随包发布的可信代码\nconst runtime = new PluginRuntime({dom});\nruntime.start([navigation, flow, settings, general, models,\n  inspection, pluginSettings, help, sessions, messageRenderer, ...])'},
     {on:[],done:['app','server','task','web'],h:'为什么要分三层',d:'作用域即生命周期。服务重启时未完成任务标记中断、任务结束即释放资源、断线只掉订阅不杀任务 —— 这些语义都来自「谁持有这个 Runtime」。',
      chips:[['warn','递归 mount/unmount 被 _guard() 禁止'],['n','三层互不共享 Python 对象']]}
   ]

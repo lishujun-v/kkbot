@@ -90,6 +90,9 @@ def load_plugin_registry(path):
     if 'discussion' not in entries and any(p.name == 'server' for p in instances):
         from .discussion import DiscussionPlugin
         instances.append(DiscussionPlugin({}))
+    if 'desktop' not in entries and any(p.name == 'server' for p in instances):
+        from .desktop import DesktopPlugin
+        instances.append(DesktopPlugin({}))
     validate_plugins(instances)
     return instances
 

@@ -9,12 +9,15 @@ from .plugins.loader import load_plugin_registry, mount_plugins
 from .plugins.settings.paths import initialize
 
 
-async def start(port):
+async def start(port, *, desktop=False):
     runtime = Runtime()
     try:
         paths = initialize()
         await mount_plugins(runtime, load_plugin_registry(paths.plugins))
-        await runtime.get_service('server')(port)
+        if desktop:
+            await runtime.get_service('desktop.launch')(port)
+        else:
+            await runtime.get_service('server')(port)
     finally:
         await runtime.close()
 
@@ -24,6 +27,8 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
     start_parser = sub.add_parser('start', help='Start the local agent server and Web UI')
     start_parser.add_argument('--port', type=int, default=8765)
+    desktop = sub.add_parser('desktop', help='Run the private Electron backend over stdio')
+    desktop.set_defaults(port=0)
     api = sub.add_parser('agent-serve', help='Start the standalone Agent API')
     api.add_argument('--host', default='127.0.0.1')
     api.add_argument('--port', type=int, default=8766)
@@ -36,7 +41,7 @@ def main():
     validate = apps.add_parser('validate', help='Validate a local KKApps package')
     validate.add_argument('directory', help='Directory containing app.yaml')
     args = parser.parse_args()
-    if args.command in {'start', 'agent-serve'}:
+    if args.command in {'start', 'desktop', 'agent-serve'}:
         # The logging plugin re-applies the user's configuration when it mounts;
         # configuring here as well keeps output before the runtime mounts formatted.
         configure_logging()
@@ -60,8 +65,12 @@ def main():
             parser.exit(1, f'插件安装失败：{exc}\n')
         print(f'已安装并启用 {target.name}，位置 {target}')
         return
-    if args.command == 'start':
+    if args.command in {'start', 'desktop'}:
         try:
-            asyncio.run(start(args.port))
+            asyncio.run(start(args.port, desktop=args.command == 'desktop'))
         except KeyboardInterrupt:
             print('\nkkbot 已停止。')
+
+
+if __name__ == '__main__':
+    main()
