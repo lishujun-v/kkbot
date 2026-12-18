@@ -122,7 +122,7 @@ Agent 可在文字追问中提示拍照提取文字或语音输入。手机前�
 
 [Flutter 工程及验收步骤](../mobile/README.md) · [电脑端插件](../kkbot/plugins/connectivity/) · [Python 集成测试](../tests/test_mobile_connect.py) · [Flutter 跨语言测试](../mobile/test/desktop_test.dart)
 
-第二阶段使用独立的局域网 TLS 连接替代尚未部署的信令与 WebRTC。默认关闭，仅在用户开启后绑定所选 RFC 1918 IPv4 地址的 TCP 49179 端口。退出进程自动关闭。桌面 HTTP 和 WebSocket 仍只供本机使用。设备管理路由为同源 POST `/api/mobile/devices`，要求自定义请求头 `X-KKBot-Devices: 1`，沿用 Electron 身份校验。不得直接做公网端口转发。
+第二阶段使用独立的局域网 TLS 连接替代尚未部署的信令与 WebRTC。默认关闭，仅在用户开启后绑定所选 RFC 1918 IPv4 地址的 TCP 49179 端口。退出进程会释放连接。通过设备管理开启互联后，连接方式和备用地址保存在本机 devices.db 的 transport_settings 表中。下次启动自动恢复并为现有授权设备重新注册中继，不恢复配对二维码。原局域网地址不可用时跳过局域网监听，仍尝试中继。手动关闭会清除启动偏好。旧版没有保存开关，升级后需开启一次。桌面 HTTP 和 WebSocket 仍只供本机使用。设备管理路由为同源 POST `/api/mobile/devices`，要求自定义请求头 `X-KKBot-Devices: 1`，沿用 Electron 身份校验。不得直接做公网端口转发。
 
 - **连接**。协议 v1 使用 TLS 1.3 和每行一个 UTF-8 JSON 对象。电脑二维码包含 v、host、port、pin、token、expires。pin 为证书 DER 的 SHA-256，手机在发送凭据前核对。电脑 identity.pem 和 devices.db 在用户数据目录的 connectivity 下，私钥以权限 0600 存放，生产发布前评估系统钥匙串。设备端通过 flutter_secure_storage 保存 Ed25519 种子、目标及最近一轮的消息 ID 和提示词。
 - **配对**。电脑发送 32 字节随机挑战的十六进制字符串。手机签名 UTF-8 文本 `kkbot/1|challenge|id|token`，其中 id 是公钥小写十六进制，签名用标准 Base64。双方将同一文本 SHA-256 的前四字节按大端转整数，模一百万补足六位。首次须桌面批准，一次只能有一个邀请。重连 token 为空，使用新挑战。撤销立即断连并删除设备与提交索引，已执行的任务保留。

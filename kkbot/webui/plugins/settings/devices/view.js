@@ -59,7 +59,7 @@ export const template = `
           <p><strong data-active-route></strong></p>
           <p class="device-muted" data-active-backup hidden></p>
           <p class="device-muted" data-remote hidden></p>
-          <p class="device-muted">关闭互联后可以切换连接方式。退出 KKBot 后互联自动关闭。</p>
+          <p class="device-muted">关闭互联后可以切换连接方式。重启 KKBot 后会自动恢复互联。手动关闭后，下次启动仍保持关闭。</p>
           <div class="device-actions"><button type="button" class="settings-secondary device-danger" data-disable>关闭互联</button></div>
         </div>
         <form data-enable-form hidden>

@@ -47,10 +47,11 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
                                 profiles=lambda: profiles,
                                 select=lambda key: dict(api_key='test', model='selected', id=key))
         runtime = []
-        app = create_app(store=store,
+        self.make_app = lambda: create_app(store=store,
                          model_factory=lambda settings: settings['model'], agent_run=agent, paths=paths,
                          inspection={'attach': lambda _, service, scope: runtime.append(service)})
-        self.client = TestClient(TestServer(app, host='127.0.0.1'))
+        self.runtime = runtime
+        self.client = TestClient(TestServer(self.make_app(), host='127.0.0.1'))
         await self.client.start_server()
         self.addAsyncCleanup(self.client.close)
         self.service = runtime[0].get_service(TRANSPORT)
@@ -311,6 +312,43 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.read())['type'], 'failed')
         self.finish.set()
         self.assertEqual((await self.read())['type'], 'response')
+
+    async def test_restart_restores_relay_only_after_explicit_enable(self):
+        async def restart():
+            await self.client.close()
+            self.client = TestClient(TestServer(self.make_app(), host='127.0.0.1'))
+            self.addAsyncCleanup(self.client.close)
+            await self.client.start_server()
+            return await self.manage('status')
+
+        self.service.devices.bind(self.key, 'phone', False)
+        self.assertIsNone((await restart())['host'])  # Pairing alone is not opt-in.
+        with patch.object(lan.usb, 'available', return_value=True), \
+                patch.object(lan.usb, 'devices', return_value=[]), \
+                patch.object(lan.Transport, 'register', autospec=True) as register:
+            await self.manage('enable', host='usb')
+            await self.manage('invite')
+            register.reset_mock()
+            state = await restart()
+            self.assertEqual(state['host'], 'usb')
+            self.assertEqual(state['ttl'], 0)
+            register.assert_called_once_with(self.runtime[-1].get_service(TRANSPORT), self.key)
+            await self.manage('disable')
+            register.reset_mock()
+            self.assertIsNone((await restart())['host'])
+            register.assert_not_called()
+            self.assertEqual(self.calls, [])
+
+    async def test_missing_lan_does_not_prevent_relay_registration(self):
+        await self.service.close()
+        self.service.devices.bind(self.key, 'phone', False)
+        self.service.devices.save_transport('192.168.20.1')
+        with patch.object(self.service, 'register') as register:
+            await self.service.restore()
+            register.assert_called_once_with(self.key)
+        self.assertIsNone(self.service.server)
+        self.assertFalse((await self.manage('status'))['local_ready'])
+        await self.manage('disable')
 
     async def test_usb_without_lan_listener(self):
         from kkbot.plugins.connectivity.transport import usb

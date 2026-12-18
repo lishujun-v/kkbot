@@ -2,7 +2,9 @@
 import asyncio
 import ipaddress
 import json
+import logging
 import secrets
+import sqlite3
 import time
 
 import ifaddr
@@ -33,6 +35,7 @@ class Transport:
     def __init__(self, devices, pairing, gateway, remote=None, *, push):
         self.push = push
         self.remote = remote
+        self.host = None
         self.lan = None
         self.devices, self.pairing, self.gateway = devices, pairing, gateway
         self.server = None
@@ -43,9 +46,10 @@ class Transport:
 
     @property
     def enabled(self):
-        return self.server is not None or self.cable is not None
+        return self.host is not None
 
     async def close(self):
+        self.host = None
         self.push.clear()
         self.pairing.reset()
         if self.remote:
@@ -68,19 +72,34 @@ class Transport:
                 await self._session(reader, writer, expected=key)
             return self.remote.register(key, self.devices.route_secret(key), session, self.context)
 
-    async def listen(self, host, port=49179, fallback=None):
+    async def restore(self):
+        try:
+            settings = self.devices.transport_settings()
+            if settings:
+                await self.listen(settings['host'], fallback=settings['fallback'], restoring=True)
+        except (ValueError, OSError, sqlite3.Error):
+            logging.getLogger(__name__).exception('Cannot restore device connections')
+            await self.close()
+
+    async def listen(self, host, port=49179, fallback=None, *, restoring=False):
         if self.enabled:
             raise ValueError
-        wired = host == 'usb' and usb.available()
+        wired = host == 'usb' and (usb.available() or restoring)
         lan = fallback if wired else host
-        if (not wired or lan) and lan not in addresses():
-            raise ValueError('请选择本机的局域网地址')
         context, self.pin = self.devices.identity()
         self.context = context
-        if lan:
-            self.server = await asyncio.start_server(self.client, lan, port, ssl=context,
-                                                     ssl_handshake_timeout=6, limit=65536)
-            self.lan, port = self.server.sockets[0].getsockname()[:2]
+        if not wired or lan:
+            try:
+                if lan not in addresses():
+                    raise ValueError('请选择本机的局域网地址')
+                self.server = await asyncio.start_server(self.client, lan, port, ssl=context,
+                                                         ssl_handshake_timeout=6, limit=65536)
+                self.lan, port = self.server.sockets[0].getsockname()[:2]
+            except (ValueError, OSError):
+                if not restoring:
+                    raise
+                # Never bind a different interface or block outbound relay registration.
+                logging.getLogger(__name__).warning('Saved LAN listener unavailable at startup')
         self.host, self.port = host, usb.PORT if wired else port
         if wired:
             self.cable = usb.UsbLink(context, self._wired)
@@ -168,9 +187,15 @@ class Transport:
                 action = data['action']
                 if action == 'enable':
                     await self.listen(data['host'], fallback=data.get('fallback'))
+                    try:
+                        self.devices.save_transport(self.host, self.lan if self.cable else None)
+                    except sqlite3.Error:
+                        await self.close()
+                        raise
                 elif action == 'disable':
+                    self.devices.save_transport()
                     await self.close()
-                elif action == 'invite' and self.enabled:
+                elif action == 'invite' and (self.server or self.cable):
                     self.pairing.invite(self.host, self.port, self.pin)
                 elif action in ('approve', 'deny'):
                     self.pairing.decide(data['ticket'], action == 'approve', data.get('stop') is True)
@@ -190,13 +215,14 @@ class Transport:
                         task.cancel()
                 elif action != 'status':
                     raise ValueError
-            except (TypeError, KeyError, ValueError, OSError):
+            except (TypeError, KeyError, ValueError, OSError, sqlite3.Error):
                 raise web.HTTPBadRequest(text='操作失败，请检查网卡、端口占用或配对有效期') from None
             pairing = self.pairing
             if time.time() >= pairing.until:
                 pairing.reset()
             devices = self.devices.entries(self.online)
-            return web.json_response(dict(permissions=AVAILABLE, addresses=addresses(), host=self.host if self.enabled else None,
+            return web.json_response(dict(permissions=AVAILABLE, addresses=addresses(), host=self.host,
+                                          local_ready=bool(self.server or self.cable),
                                           fallback=self.lan, remote=self.remote.status if self.remote else None,
                                           usb=usb.available(), usb_status=self.cable.status if self.cable else None,
                                           qr=pairing.qr, offer=pairing.offer, devices=devices,
@@ -210,10 +236,11 @@ class TransportPlugin(BuiltinPlugin):
     provides = (TRANSPORT,)
     web_routes = (('POST', '/api/mobile/devices', TRANSPORT, 'manage'),)
 
-    def setup(self, ctx):
+    async def setup(self, ctx):
         service = Transport(ctx.get(DEVICES), ctx.get(PAIRING), ctx.get(GATEWAY), ctx.get(WEBRTC), push=ctx.get(PUSH))
         ctx.provide(TRANSPORT, service)
         ctx.effect(service.close)
+        await service.restore()
 
 
 Plugin = TransportPlugin
