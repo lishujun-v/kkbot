@@ -1,0 +1,25 @@
+{
+  "name": "kkbot-desktop",
+  "version": "0.1.0",
+  "description": "KKBot Personal Agent",
+  "author": "KKBot",
+  "private": true,
+  "main": "out/index.js",
+  "scripts": {
+    "build": "tsc && node node_modules/electron/install.js && uv run --managed-python --no-project --python 3.11 python ../packaging/runtime.py",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --config builder.json --publish never",
+    "dist:linux": "tsc && uv run --managed-python --no-project --python 3.11 python ../packaging/runtime.py --linux-x64 && node linux.cjs",
+    "smoke": "node smoke.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "typescript": "5.9.3",
+    "@electron/get": "5.1.0",
+    "playwright-core": "1.58.2"
+  },
+  "desktopName": "kkbot-desktop.desktop",
+  "homepage": "https://github.com/lishujun-v/kkbot"
+}

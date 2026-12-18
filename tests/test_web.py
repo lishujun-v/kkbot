@@ -27,7 +27,8 @@ class WebTests(unittest.TestCase):
         for url in ('/theme.css', '/sidebar.css', '/conversation.css', '/main.js', '/core/runtime.js',
                     '/plugins/chat/main.js', '/plugins/flow/main.js'):
             self.assertIsNotNone(web.asset_file(url), url)
-        for url, mime in (('/assets/icons.svg', 'image/svg+xml'), ('/assets/kkbot-mark.png', 'image/png')):
+        for url, mime in (('/assets/icons.svg', 'image/svg+xml'), ('/assets/kkbot-mark.png', 'image/png'),
+                          ('/plugins/settings/devices/style.css', 'text/css')):
             path, content_type = web.asset_file(url)
             self.assertTrue(path.is_file(), url)
             self.assertEqual(content_type, mime)

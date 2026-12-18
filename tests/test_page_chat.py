@@ -48,9 +48,6 @@ def test_feature_page_chat(tmp_path):
                 page.set_default_timeout(5000)
                 errors = []
                 page.on('pageerror', lambda e: errors.append(str(e)))
-                await page.route('**/api/plugins', lambda route: route.fulfill(json={'graph': {
-                    'plugins': [{'name': '测试插件', 'id': 'example', 'status': '运行中',
-                                 'inject': ['service.example'], 'provides': []}], 'edges': []}}))
                 await page.route('**/api/schedules', lambda route: route.fulfill(json={'schedules': [
                     {'id': 'job', 'prompt': '整理昨日笔记', 'next_at': 1700000000, 'enabled': True}]}))
                 await page.goto(str(host.make_url('/')))
@@ -65,7 +62,7 @@ def test_feature_page_chat(tmp_path):
                     return prompts[-1]
 
                 for key, label in [('schedules', '定时任务'), ('creation', '创作中心'), ('discussion', '讨论空间'),
-                                   ('evolution', '自我进化'), ('plugins', '插件'), ('kkapps', 'KKApps'), ('materials', '资料空间')]:
+                                   ('kkapps', 'KKApps'), ('materials', '资料空间')]:
                     await page.locator(f'.rail-link[href="#{key}"]').click()
                     await dock.locator('.navigation-page:not([hidden]):not([role=status])').wait_for()
                     assert not await dock.locator("header h1:visible, .plugins-header:visible").count()
@@ -83,10 +80,6 @@ def test_feature_page_chat(tmp_path):
                     assert not await page.locator('#composer').is_visible()
                     assert await dock.is_visible()
                     await toggle.click()
-                    if key == 'plugins':
-                        await dock.locator('.plugin-section-title').click()
-                        await dock.locator('.plugin-flow-steps').wait_for()
-                        await dock.locator('.plugin-node').click()
                     if key == 'creation':
                         await dock.locator('.creation-filters button').first.wait_for()
                         assert await dock.locator('.creation-toolbar').evaluate('''bar => {
@@ -122,8 +115,6 @@ def test_feature_page_chat(tmp_path):
                     await page.screenshot(path=str(tmp_path / f'{key}-split.png'))
                     prompt = await ask()
                     assert label in prompt
-                    if key == 'plugins':
-                        assert 'service.example' in prompt
                     if key == 'schedules':
                         assert '整理昨日笔记' in prompt
                     if key == 'kkapps':

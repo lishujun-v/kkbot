@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {projectRun} from '../../webui/plugins/trajectory/main.js';
+import {projectRun} from '../../kkbot/webui/plugins/trajectory/main.js';
 const rows=projectRun({prompt:'question',events:[
   {type:'trace_context',system:'instructions',context:'Memory:\nremember this'},
   {type:'model_delta',iteration:1,kind:'thinking',content:'secret'},

@@ -6,7 +6,7 @@
 `docs/emilkowalski-skills/AUDIT.md` 的 "How to audit" 扫描清单执行，全部结论均落到 `file:line`。
 本轮**只读**，未改动任何前端代码。
 
-扫描范围：`webui/` 下 12 个 CSS（4205 行）、53 个 JS（8389 行）、`index.html`；`webui/vendor/` 仅 xterm，排除。
+扫描范围：`kkbot/webui/` 下 12 个 CSS（4205 行）、53 个 JS（8389 行）、`index.html`；`kkbot/webui/vendor/` 仅 xterm，排除。
 
 ---
 
@@ -14,12 +14,12 @@
 
 | 项 | 结论 | 依据 |
 |---|---|---|
-| UI 框架 | **无**。原生 ES Module + 自研插件运行时 | `webui/index.html:30` `<script type="module" src="/main.js">`；`webui/core/runtime.js`（49 行，provide/inject） |
+| UI 框架 | **无**。原生 ES Module + 自研插件运行时 | `kkbot/webui/index.html:30` `<script type="module" src="/main.js">`；`kkbot/webui/core/runtime.js`（49 行，provide/inject） |
 | 动效库 | **无**。无 Motion / Framer Motion / GSAP / anime.js | 全量 grep `react`、`motion@`、`gsap`、`anime.js` 零命中 |
 | 组件库 | **无**。无 Tailwind / Radix / Base UI / shadcn | 同上 |
 | 动效实现方式 | 手写 CSS `transition` / `@keyframes`；JS 只做状态切换（`hidden`、`classList`） | 见 §2 |
-| 构建 | 无构建步骤，CSS/JS 直接由后端静态托管 | `webui/` 无打包配置 |
-| 唯一第三方前端资源 | `webui/vendor/xterm`（终端） | `ls webui/vendor` |
+| 构建 | 无构建步骤，CSS/JS 直接由后端静态托管 | `kkbot/webui/` 无打包配置 |
+| 唯一第三方前端资源 | `kkbot/webui/vendor/xterm`（终端） | `ls kkbot/webui/vendor` |
 
 **对动效工作的直接影响**
 
@@ -131,7 +131,7 @@
 ### 3.1 动效 token 只有一个
 
 ```css
-/* webui/sidebar.css:15-18 */
+/* kkbot/webui/sidebar.css:15-18 */
 .app {
   --rail-width: 68px;
   --sidebar-motion: cubic-bezier(.19, 1, .22, 1);
@@ -143,7 +143,7 @@
 第二处曲线是手打的：
 
 ```css
-/* webui/plugins/kkapps/style.css:98 */
+/* kkbot/webui/plugins/kkapps/style.css:98 */
 transition: transform 220ms cubic-bezier(.16, 1, .3, 1);
 ```
 
@@ -204,7 +204,7 @@ transition: transform 220ms cubic-bezier(.16, 1, .3, 1);
 ### 5.1 消息列表每帧全量重建
 
 ```js
-// webui/plugins/chat/main.js:478-479
+// kkbot/webui/plugins/chat/main.js:478-479
 if(messages.parentNode!==conversation)conversation.replaceChildren(messages);
 messages.replaceChildren();
 ```
@@ -220,7 +220,7 @@ messages.replaceChildren();
 ### 5.2 自动跟随滚动是硬跳
 
 ```js
-// webui/plugins/chat/main.js:115
+// kkbot/webui/plugins/chat/main.js:115
 element.scrollTop = position.follow ? element.scrollHeight : position.top;
 ```
 
@@ -230,7 +230,7 @@ element.scrollTop = position.follow ? element.scrollHeight : position.top;
 ### 5.3 输入框自增高直接赋值 height
 
 ```js
-// webui/plugins/chat/main.js:655
+// kkbot/webui/plugins/chat/main.js:655
 const resizePrompt=()=>{promptInput.style.height='auto';promptInput.style.height=Math.min(promptInput.scrollHeight, 200)+'px';};
 ```
 

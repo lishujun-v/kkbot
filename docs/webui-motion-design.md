@@ -123,7 +123,7 @@ v1 列了 10 条，其中 4 条按标准**不该修**。v2 只保留该修的：
 
 ## 四、动效语言（token）
 
-新增 `webui/motion.css`，在 `index.html` 中放在 `appearance.css` 之前。
+新增 `kkbot/webui/motion.css`，在 `index.html` 中放在 `appearance.css` 之前。
 **曲线用上游标准值，不做近似**（`F-11`）：
 
 ```css
@@ -245,7 +245,7 @@ dialog[open]::backdrop { opacity: 1; }
 
 ### 4. Toast 反馈
 
-新增 `webui/core/toast.js`：右下角堆叠，进入 400ms `ease`（Sonner 同档）、退出更短，2.4s 自动消失，`role="status"` + `aria-live="polite"`。
+新增 `kkbot/webui/core/toast.js`：右下角堆叠，进入 400ms `ease`（Sonner 同档）、退出更短，2.4s 自动消失，`role="status"` + `aria-live="polite"`。
 
 - **必须用 transition 或 spring，不能用 keyframes** —— toast 会堆叠、会被手动划走，需要中途反转。
 - 替换现有「只有状态栏文字」的反馈：复制成功、保存成功、删除会话成功、附件超限、模型测试通过。
@@ -268,7 +268,7 @@ dialog[open]::backdrop { opacity: 1; }
 
 松手即取消。`clip-path` 是 transform/opacity/filter 之外的第四许可属性。
 
-### 6. 新增 `webui/core/motion.js`（约 40 行，可选）
+### 6. 新增 `kkbot/webui/core/motion.js`（约 40 行，可选）
 
 保留 `hidden` 语义（可访问性 + 大量 `display:none` 依赖），只做「先动画再隐藏」：
 

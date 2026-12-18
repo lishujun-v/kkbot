@@ -27,7 +27,7 @@ cmd_start() {
   rm -f "$PIDFILE"
   cd "$WORKDIR"
   # setsid: 新会话/进程组，脱离终端；$! 即为进程组 leader 的 pid
-  setsid uv run kkbot start --port "$PORT" >>"$LOGFILE" 2>&1 < /dev/null &
+  setsid uv run kkbot start --foreground --port "$PORT" >>"$LOGFILE" 2>&1 < /dev/null &
   local pid=$!
   echo "$pid" > "$PIDFILE"
   sleep 1.5

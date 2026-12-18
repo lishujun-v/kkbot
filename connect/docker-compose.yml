@@ -1,0 +1,55 @@
+services:
+  signal:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    environment:
+      CONNECT_BIND: 0.0.0.0
+      CONNECT_PORT: "8080"
+      CONNECT_TOKEN: ${CONNECT_TOKEN:?set CONNECT_TOKEN}
+      TURN_HOST: ${CONNECT_DOMAIN:?set CONNECT_DOMAIN}
+      TURN_SECRET: ${TURN_SECRET:?set TURN_SECRET}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      CONNECT_DOMAIN: ${CONNECT_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+  turn:
+    image: coturn/coturn:4.6.3
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers
+      - --no-tcp-relay
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${CONNECT_DOMAIN}
+      - --external-ip=${TURN_EXTERNAL_IP:?set public IPv4 or public/private mapping}
+      - --listening-ip=${TURN_LOCAL_IP:?set server IPv4}
+      - --relay-ip=${TURN_LOCAL_IP}
+      - --min-port=55000
+      - --max-port=55099
+      - --total-quota=64
+      - --user-quota=4
+      - --max-bps=256000
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=224.0.0.0-255.255.255.255
+volumes:
+  certificates:

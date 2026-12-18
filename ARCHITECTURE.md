@@ -3,7 +3,7 @@
 服务端 Cordis Runtime 装载消息队列、消息处理、事件路由和交互请求插件。各任务拥有独立的 Cordis Runtime，负责上下文和 Agent 执行。有会话的任务独立于 WebSocket 连接，断开时移除事件订阅。有会话的任务将事件和序号写入 SQLite，重连后可按序号补发，再接收实时事件。WebUI 在同一连接内按任务 ID 路由事件，并按会话保存当前任务和待发送队列。`GET /api/sessions` 的 `live` 字段来自消息处理插件的活动任务，供侧栏显示。Cordis 通过 `inject` / `provides` 管理服务依赖与生命周期，实际执行顺序由消费插件和任务插件控制。
 
 ```text
-WebSocket → inbox → message-processor → agent 任务
+WebSocket → run-access → message-processor → inbox → agent 任务
                                       ├─ 加载 Prompt / Memory / Skills / Tools
                                       ├─ 组装上下文
                                       └─ 创建 AgentLoop
@@ -15,13 +15,24 @@ WebSocket → inbox → message-processor → agent 任务
         └─ outbox → WebSocket 订阅 → WebUI
 ```
 
+服务级插件 [run-access](kkbot/plugins/messaging/run_access/main.py) 提供 `message.run_access`。传输适配器通过 `connect(publish)` 获取每个客户端独立的连接对象，依次 `await connection.dispatch(data)`，断开时调用 `connection.close()`。publish 负责同步入队，网络发送由适配器异步处理。插件负责参数准备、订阅、事件补发和任务控制。适配器负责身份、权限、消息大小和错误响应。仅桌面同源连接可启用页面背景，预览代理由桌面端单独提供。安全模式 HTTP 流接口仅复用参数准备，保留原有请求生命周期。
+
 `inbox` 按会话顺序消费消息。`message-processor` 负责提交、取消、事件持久化及调用 Agent。`outbox` 按任务 ID 将事件投递给已订阅的连接。任务队列保存在服务端内存，刷新时继续执行。服务进程重启后，未完成的任务标记为中断。未指定会话 ID 的临时任务随连接关闭。
 
 服务端子运行时装载 `session-commands` 插件，通过 `POST /api/session-commands/{command}` 提供 `clear`、`new` 和 `compact`。清空和压缩须在会话队列空闲时开始，压缩期间新提交的任务等待摘要落库。手动压缩按输入预算分批生成摘要，写入独立的 SQLite 检查点并记录覆盖至哪一轮。会话还原模型上下文时读取检查点，再回放之后的任务。界面仍从原始任务记录渲染历史。
 
 WebUI 在上传附件或创建任务前分发会话命令，普通聊天接口也会拒绝保留命令。调用 `compact` 时可通过 `Accept: application/x-ndjson` 订阅准备、批次进度和保存事件，以 `result` 或 `error` 结束。普通 JSON 调用仍返回最终结果。
 
-## 插件目录与装配
+## 官网、个人版与插件装配
+
+`site/` 只含只读示例。官网构建器按白名单复制资源，安装包须逐个显式传入。官网没有模型、会话、工具或通知连接。个人版的浏览器清单在 `kkbot/webui/composition.js`，按界面外壳、设置、对话、工作空间和延迟加载页面组织，入口只负责启动与销毁流程。
+
+应用插件 `desktop` 依赖 `server`，提供 `desktop.launch`。Electron 主进程管理单实例、托盘和子进程。它使用内置解释器调用 `kkbot desktop`，由插件注入 HTTP 中间件和服务就绪回调，借助标准流管道交换连接信息与传递退出信号。渲染进程沿用 WebUI 的 HTTP 和 WebSocket 接口。旧版注册表若启用了 server 且未声明 desktop，加载器在内存中补齐默认值。启动方式和访问边界见 [个人版与官网](docs/personal-distribution.md)。
+
+服务端装配按模型、项目、自动化、工作空间和消息分组。提供 HTTP 功能的内置插件可以通过类属性 `web_routes` 声明四元组列表，每项依次填写方法、路径、自己提供的服务名和异步方法名。路由注册时检查 `provides`，请求到达时由服务端 Runtime 解析实例。GET 默认包含 HEAD，工作空间用 `allow_head = False` 保持原行为。插件间依赖继续通过 Cordis 声明和获取。任务装配分为上下文、工具、工作流和推理执行，沿用既有加载顺序和自定义插件入口。
+
+自我进化页面、专属工具、后台队列、预览部署、入口技能、插件图和插件管理页面已移除。历史内部任务仍按保留前缀从聊天和通知排除。原队列数据库和 Git 工作区不会被自动修改。插件管理服务、依赖观测和命令行安装仍可由本地代码使用，Web 层不再公开管理接口。
+
 
 Web Server Runtime 的 `model/auxiliary` 插件通过 `web.auxiliary-models` 提供其他模型配置和 HTTP JSON 样例测试。数据存储和 API 与聊天模型配置独立，测试结果按该服务保存的输出 JSON Schema 校验。
 
@@ -40,9 +51,9 @@ Web Server Runtime 的 `model/auxiliary` 插件通过 `web.auxiliary-models` 提
 
 `agent/context/memory/` 是任务级插件，提供 `node.memory` 加载用户画像、客观知识和兼容记忆，并通过 `tool.registry` 注册 `memory` 工具。分类文件保存在 Agent 数据目录下的 `memories/`。每次任务固定一份快照，工具操作读取实时文件，使用目录锁和原子替换序列化并发修改。子任务继承记忆读取能力，维护工具由主任务使用。
 
-应用插件由 `~/.kkbot/plugins.yaml` 装配。Web Server 和每次任务各有独立 Runtime，分别由 `server/composition.py` 和 `agent/composition.py` 声明内置插件。WebUI 的静态依赖图也从这两份声明读取插件，应用插件状态来自 Cordis 快照。可通过 `run_agent(..., plugins=..., plugin_configs=...)` 替换任务能力集合。旧版包路径和配置入口通过兼容映射解析到迁移后的 Python 模块，现有配置无需迁移。插件规范见 [PLUGIN_SCHEMA.md](PLUGIN_SCHEMA.md)。
+应用插件由 `~/.kkbot/plugins.yaml` 装配。Web Server 和每次任务各有独立 Runtime，分别由 `server/composition.py` 和 `agent/composition.py` 声明内置插件。内部观测服务读取这两份声明与 Cordis 快照。可通过 `run_agent(..., plugins=..., plugin_configs=...)` 替换任务能力集合。旧版包路径和配置入口通过兼容映射解析到迁移后的 Python 模块，现有配置无需迁移。插件规范见 [PLUGIN_SCHEMA.md](PLUGIN_SCHEMA.md)。
 
-插件依赖图的箭头从服务提供方指向使用方，表示依赖而非运行顺序。旧的 `node.bash` 服务仍保留供已有集成使用。旧版 `~/.kkbot/graph.yaml` 和 `graph.toml` 不再读取。
+旧的 `node.bash` 服务仍保留供已有集成使用。旧版 `~/.kkbot/graph.yaml` 和 `graph.toml` 不再读取。
 
 任务级 `SkillsPlugin` 负责加载技能。旧版 `SkillsServicePlugin` 的导入仍可用，静态图隐藏该占位入口。
 
@@ -56,7 +67,7 @@ KKApps 插件通过 Cordis 暴露 `web.kkapps.storage`。隔离源中的文档�
 
 Web Server 的 `notifications` 插件通过 Cordis 依赖 `message.outbox` 和 `task.scheduler`，提供 `web.notifications`。Outbox 的 `observe(callback)` 订阅实时事件，调度器的 `on_result(callback)` 订阅派发失败及执行终态，可选的讨论路由安装器返回同类订阅函数。订阅均返回清理函数。定时任务的 `schedule_results` 按任务覆盖保存最后一次结果，`/api/schedules` 增加 `last_result` 和 `finished_at`。新业务只需通过服务记录页面、事件种类和可选的会话 ID，避免保留消息正文。
 
-只读同源 WebSocket `/api/notifications` 在连接和变化时发送当前服务实例的 `epoch`、最多 100 条合并后的 `latest` 和未决的 `pending`。前端 `notifications.ui` 按版本在 localStorage 同步已读，页面插件可用 `subscribe(page, callback)` 刷新可见内容。普通更新按页面合并，首页细分到会话。待处理请求只在解决或执行结束时移除。自我进化的 /api/evolution/indicator 和队列概览保留 attention 总数，并提供 updates（任务 ID 与状态版本组合）。evolution.indicator 统一处理轮询和页面刷新，按版本在浏览器记录已读，仅对新的待处理状态显示红点。徽标统一由 `navigation.ui.badge` 渲染，独立于懒加载页面的样式。
+只读同源 WebSocket `/api/notifications` 在连接和变化时发送当前服务实例的 `epoch`、最多 100 条合并后的 `latest` 和未决的 `pending`。前端 `notifications.ui` 按版本在 localStorage 同步已读，页面插件可用 `subscribe(page, callback)` 刷新可见内容。普通更新按页面合并，首页细分到会话。待处理请求只在解决或执行结束时移除。徽标统一由 `navigation.ui.badge` 渲染，独立于懒加载页面的样式。
 
 导航插件管理共享的右侧面板和分隔线。Agent 工具栏只占左列，功能页从右列顶部开始。收起对话时展开按钮移入功能页的顶层 header。使用自定义工具栏的页面通过 `chatHost()` 返回按钮挂载点，挂载点应在内容刷新时保留。各功能页通过 `navigation.ui.register` 的 `context(workdir)` 返回当前选择的可序列化快照，也可返回 Promise。提交消息时固定页面与快照，限制为 12000 个 UTF-16 单元，队列执行时不再读取当前页面。创作项目沿用首页会话，通过 page_context.resource 提交项目 ID、修订号和草图路径，由创作插件校验并加载资料。排队和启动事件的 page_resource 只记录页面和项目 ID，回放时用于匹配操作，避免把项目目录恢复为首页工作目录。原 creation 字段仍要求匹配独立会话。页面通过 chat.replies.attach 为对应回复提供加入笔记和修改建议操作，退出项目时解除绑定。
 
@@ -68,7 +79,7 @@ Server Runtime 装载 `workbench` 插件，提供 `web.workbench` 服务。文�
 
 Workbench 和任务文件侧栏共用选区交互。WebSocket `run` 消息可携带 `file_references`，每个引用包含来源路径、原文、附近片段和可选源码行号。服务端验证数量和长度，消息处理插件在进入 Agent 前将引用作为资料附到用户消息。会话插件将原始问题与引用快照分别保存，供历史展示、重试和后续对话使用。来源路径是引用元数据，提交引用本身不触发文件读取。
 
-工作空间通过导航插件的 `panel` 接入通用分栏，`withChat` 保留重复点击工作空间入口时打开工具首页的行为。工作空间使用专用上下文，未声明 `context` 的页面不生成 `page_context`。任务侧栏插件管理文件改动和预览，临时覆盖工作空间时保留已打开的视图。工作空间首页根据 `webui/plugins/workbench/projects.js` 的项目定义展示入口。点击后动态导入项目模块，按首次打开顺序创建标签并复用视图。工作空间内的同源 WebSocket `run` 携带 `workspace_context`，其中 `tool` 为 `home`、`files`、`terminal` 或 `board`。首页仅提供工作目录和目录概览。文件视图提供工作目录内的相对路径 `file` 和已展开的 `directories`，看板提供当前日期的 `board` 快照字符串。服务端通过 `web.workbench.context` 在已解析的工作目录下构造有界背景信息，消息处理插件将其加入本轮模型输入，保留原始问题。工作空间对话通过 `capture_changes` 启用本轮文件差异快照，复用 `workspace_files` 事件。
+工作空间通过导航插件的 `panel` 接入通用分栏，`withChat` 保留重复点击工作空间入口时打开工具首页的行为。工作空间使用专用上下文，未声明 `context` 的页面不生成 `page_context`。任务侧栏插件管理文件改动和预览，临时覆盖工作空间时保留已打开的视图。工作空间首页根据 `kkbot/webui/plugins/workbench/projects.js` 的项目定义展示入口。点击后动态导入项目模块，按首次打开顺序创建标签并复用视图。工作空间内的同源 WebSocket `run` 携带 `workspace_context`，其中 `tool` 为 `home`、`files`、`terminal` 或 `board`。首页仅提供工作目录和目录概览。文件视图提供工作目录内的相对路径 `file` 和已展开的 `directories`，看板提供当前日期的 `board` 快照字符串。服务端通过 `web.workbench.context` 在已解析的工作目录下构造有界背景信息，消息处理插件将其加入本轮模型输入，保留原始问题。工作空间对话通过 `capture_changes` 启用本轮文件差异快照，复用 `workspace_files` 事件。
 
 WebUI 由 `workbench` 插件管理文件树、终端和面板状态。任务侧栏和工作空间共用后端 `artifacts.preview.read_preview` 和前端 `workbench/preview.js`，各自负责文件访问控制。任务侧栏的 `preview=1&assets=1` 通过会话服务 `workspace_files(session_id, run_id)` 一次获取本轮文件索引，主文件和引用资源均通过 `open_file` 核对记录版本。HTML 以纯文本或 JSON 返回，页面预览在禁用脚本的 iframe 中渲染。可选的 `assets=1` 在同一 JSON 响应中返回源码及嵌入工作目录内少量相对路径样式表和图片的预览版本，复用常规文件的访问限制。Workbench 与任务文件侧栏分别保存视图和宽度，共用分隔线行为，右侧同一时间显示一个面板。
 
@@ -85,14 +96,14 @@ WebUI 的 `floating-panel` 插件提供工作区内的非模态浮窗服务，�
 | Cordis 事件 | 用途 |
 | --- | --- |
 | `context.guidance` | 贡献任务级系统上下文片段 |
-| `skills.sources` | 扩展插件贡献名称到 Markdown 资源的映射，纳入 `list_skills` 和 `read_skill`；项目内置 Skill 直接从 `data/skills/` 发现 |
+| `skills.sources` | 扩展插件贡献名称到 Markdown 资源的映射，纳入 `list_skills` 和 `read_skill`；项目内置 Skill 直接从 `kkbot/data/skills/` 发现 |
 | `context.project` | 在预算计算前投影模型请求。监听器按原位置替换消息，保持顺序、数量、角色和工具调用 ID |
 | `agent.before_plan` | 在正式规划前准备任务级指导 |
 | `tool.finished` | 接收原始工具调用、结果与计划步骤 ID |
 
 工作流和专项技能首次读取返回正文，后续模型请求对较早的读取结果使用摘要并保留工具消息配对，原始工具事件继续写入轨迹。工作流选择和 Bash 命令证据分别写入 `code_workflow_selected` 和 `code_command_evidence`。证据保留调用 ID、命令摘要、真实退出码和可选的计划步骤。没有退出码时保留空值。同一会话、同一工作目录的中断代码任务可通过「继续」恢复工作流和最近五条命令证据。
 
-扩展时在 [工作流目录](kkbot/plugins/agent/code_workflows/catalog.yaml) 添加 ID、标题、触发场景、摘要和推荐的 Skill 名称，在同插件的 `playbooks/<id>.md` 写步骤。专项经验放在 `data/skills/code-<name>/SKILL.md`，头部声明 `name: code:<name>` 和 `label: 代码`。描述用于发现，正文按需读取。修改工作流目录内容时更新目录版本。开发经验按 kkbot 现有工具和权限规则改写，来源和映射见 [pstack 移植记录](docs/pstack-development.md)。
+扩展时在 [工作流目录](kkbot/plugins/agent/code_workflows/catalog.yaml) 添加 ID、标题、触发场景、摘要和推荐的 Skill 名称，在同插件的 `playbooks/<id>.md` 写步骤。专项经验放在 `kkbot/data/skills/code-<name>/SKILL.md`，头部声明 `name: code:<name>` 和 `label: 代码`。描述用于发现，正文按需读取。修改工作流目录内容时更新目录版本。开发经验按 kkbot 现有工具和权限规则改写，来源和映射见 [pstack 移植记录](docs/pstack-development.md)。
 
 WebSocket 的 `update_run_settings` 允许已订阅客户端更新对应任务的 `model_id`、`reasoning_effort`、`execution_mode`。消息处理插件验证参数并原子替换任务环境中的运行选项，通过 `run_settings_changed` 确认并记录当前选择，更新失败时返回非终止的 `run_settings_error`。模型请求及上下文治理在请求开始时读取当前模型，工具注册表在参数校验后读取当前工具执行模式，并统一通过授权插件处理逐次调用。工具执行超时从授权完成后开始计时。切换到安全模式会撤回未决的调用，切换到自动模式会撤回卡片并继续执行未决调用。只有安全模式启用 Bash 工作区沙箱。
 
@@ -125,7 +136,7 @@ flowchart LR
 
 参与者只读同批开始时其他角色的最新结论，可结合自己的旧结论修订。发言状态按请求更新，结论按批次提交。同行回应只用于界面展示，每次随最新结论一起替换。法官只读每个角色的最新结论与固定背景。逐轮只记录分歧等级（共识、较低、中等、较高），历史讨论缺少评级时显示「暂无评级」。失败前已提交的批次可复用，未提交的批次在继续时重新调用模型。
 
-Claude marketplace 的 Skill 插件由 plugin-manager 安装。运行 `kkbot plugin add owner/repo`（也接受本地 marketplace 目录），多插件仓库可加 `--plugin 名称`。每个插件的 skills 目录和随附脚本保存在 `~/.kkbot/plugins/名称@市场/skills/`；设置 → 插件管理可启停，下一次任务加载上下文时生效。read_skill 返回技能目录供解析相对脚本路径，脚本仍通过原有工具权限执行。当前适配标准 skills 目录，不加载 Claude hooks、MCP 或自定义命令。
+Claude marketplace 的 Skill 插件由 plugin-manager 安装。运行 `kkbot plugin add owner/repo`（也接受本地 marketplace 目录），多插件仓库可加 `--plugin 名称`。每个插件的 skills 目录和随附脚本保存在 `~/.kkbot/plugins/名称@市场/skills/`，下一次任务加载上下文时生效。read_skill 返回技能目录供解析相对脚本路径，脚本仍通过原有工具权限执行。当前适配标准 skills 目录，不加载 Claude hooks、MCP 或自定义命令。
 
 ### Agent 对外接口
 

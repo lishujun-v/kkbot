@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "Node16", "strict": true,
+    "rootDir": "main", "outDir": "out", "skipLibCheck": true
+  },
+  "include": ["main/*.ts"]
+}

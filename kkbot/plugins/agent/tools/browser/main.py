@@ -38,9 +38,14 @@ class BrowserToolPlugin(BuiltinPlugin):
         branches = []
         guidance = []
         if not getattr(config, 'execution_checkpoint', None) and (allowed is None or 'local_browser' in allowed):
-            session = BrowserSession()
+            session = BrowserSession(getattr(config, 'data_dir', None))
             ctx.effect(session.close)
-            guidance.append('For local Chrome/Edge use mode=local and operation. Use target refs from the latest snapshot.')
+            target = {
+                'extension': 'the user’s connected Chrome/Edge',
+                'headless': 'kkbot’s headless Chrome with a separate persistent profile',
+                'persistent': 'kkbot’s dedicated Chrome with its own saved logins, separate from personal tabs',
+            }.get(session.mode, 'the local browser')
+            guidance.append(f'For {target} use mode=local and operation. Use target refs from the latest snapshot.')
             branches.append({'type': 'object', 'properties': {
                 'mode': {'const': 'local'}, 'operation': LOCAL_SCHEMA},
                 'required': ['mode', 'operation'], 'additionalProperties': False})

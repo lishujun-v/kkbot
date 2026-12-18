@@ -9,12 +9,15 @@ from .plugins.loader import load_plugin_registry, mount_plugins
 from .plugins.settings.paths import initialize
 
 
-async def start(port):
+async def start(port, *, desktop=False):
     runtime = Runtime()
     try:
         paths = initialize()
         await mount_plugins(runtime, load_plugin_registry(paths.plugins))
-        await runtime.get_service('server')(port)
+        if desktop:
+            await runtime.get_service('desktop.launch')(port)
+        else:
+            await runtime.get_service('server')(port)
     finally:
         await runtime.close()
 
@@ -25,6 +28,8 @@ def main():
     start_parser = sub.add_parser('start', help='后台启动 agent 服务和 Web UI')
     start_parser.add_argument('--port', type=int, default=8765)
     start_parser.add_argument('--foreground', action='store_true', help=argparse.SUPPRESS)
+    desktop = sub.add_parser('desktop', help='Run the private Electron backend over stdio')
+    desktop.set_defaults(port=0)
     api = sub.add_parser('agent-serve', help='Start the standalone Agent API')
     api.add_argument('--host', default='127.0.0.1')
     api.add_argument('--port', type=int, default=8766)
@@ -42,7 +47,7 @@ def main():
     validate = apps.add_parser('validate', help='Validate a local KKApps package')
     validate.add_argument('directory', help='Directory containing app.yaml')
     args = parser.parse_args()
-    if args.command in {'start', 'agent-serve'}:
+    if args.command in {'start', 'desktop', 'agent-serve'}:
         # The logging plugin re-applies the user's configuration when it mounts;
         # configuring here as well keeps output before the runtime mounts formatted.
         configure_logging()
@@ -66,13 +71,7 @@ def main():
             parser.exit(1, f'插件安装失败：{exc}\n')
         print(f'已安装并启用 {target.name}，位置 {target}')
         return
-    if args.command == 'start':
-        if getattr(args, 'foreground', False):
-            try:
-                asyncio.run(start(args.port))
-            except KeyboardInterrupt:
-                print('\nkkbot 已停止。')
-            return
+    if args.command == 'start' and not args.foreground:
         from . import daemon
         parser.exit(daemon.cmd_start(args.port))
     if args.command == 'stop':
@@ -87,3 +86,12 @@ def main():
     if args.command == 'logs':
         from . import daemon
         parser.exit(daemon.cmd_logs())
+    if args.command in {'start', 'desktop'}:
+        try:
+            asyncio.run(start(args.port, desktop=args.command == 'desktop'))
+        except KeyboardInterrupt:
+            print('\nkkbot 已停止。')
+
+
+if __name__ == '__main__':
+    main()

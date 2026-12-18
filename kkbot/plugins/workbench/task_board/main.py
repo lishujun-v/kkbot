@@ -103,6 +103,10 @@ class TaskBoard:
 class TaskBoardPlugin(BuiltinPlugin):
     name = 'task-board'
     provides = ('web.task-board',)
+    web_routes = (
+        ('GET', '/api/workbench/task-board', 'web.task-board', 'handle'),
+        ('PUT', '/api/workbench/task-board', 'web.task-board', 'handle'),
+    )
 
     def __init__(self, config, *, workspace):
         super().__init__(config)

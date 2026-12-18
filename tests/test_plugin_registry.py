@@ -38,10 +38,18 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(callable(serve.call_args.kwargs['model_factory']))
         self.assertTrue(hasattr(serve.call_args.kwargs['store'], 'load'))
 
+    def test_cli_starts_in_background_by_default(self):
+        with patch.object(sys, 'argv', ['kkbot', 'start', '--port', '9876']), \
+                patch('kkbot.daemon.cmd_start', return_value=0) as launch, \
+                self.assertRaises(SystemExit) as result:
+            cli.main()
+        self.assertEqual(result.exception.code, 0)
+        launch.assert_called_once_with(9876)
+
     async def test_cli_passes_port_to_start(self):
         # main owns an event loop, so exercise it in a worker thread.
         import asyncio
-        with patch.object(sys, 'argv', ['kkbot', 'start', '--port', '9876']), \
+        with patch.object(sys, 'argv', ['kkbot', 'start', '--foreground', '--port', '9876']), \
                 patch('kkbot.plugins.server.http.serve', new_callable=AsyncMock) as serve:
             await asyncio.to_thread(cli.main)
         serve.assert_awaited_once()
@@ -53,7 +61,7 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('tool-catalog', entries)
         instances = load_plugin_registry(REGISTRY)
         self.assertEqual({p.name for p in instances}, {'logging', 'settings', 'model', 'agent', 'server', 'inspection',
-                                                       'session', 'plugin-manager', 'discussion', 'agent-sdk', 'agent-server'})
+                                                       'session', 'plugin-manager', 'discussion', 'agent-sdk', 'agent-server', 'desktop'})
         # Sinks have to exist before any plugin that logs is mounted.
         self.assertEqual(instances[0].name, 'logging')
         for name, entry in entries.items():

@@ -13,6 +13,8 @@ PARAMETERS = {
         'options': {'type': 'array', 'minItems': 2, 'maxItems': 20,
                     'items': {'type': 'string', 'minLength': 1, 'maxLength': 200}, 'uniqueItems': True},
         'placeholder': {'type': 'string', 'maxLength': 200},
+        'input_hint': {'enum': ['photo_ocr', 'voice'],
+                       'description': 'Optional local photo OCR or dictation for a text question. The user reviews and submits the resulting text.'},
     }, 'required': ['question', 'type'],
 }
 
@@ -38,7 +40,11 @@ class QuestionBroker:
         self.pending[request_id] = (run_id, future, question)
         try:
             emit({**question, 'question_type': question['type'], 'type': 'user_question', 'request_id': request_id})
-            answer = await future
+            try:
+                answer = await asyncio.wait_for(future, 300) if question.get('input_hint') else await future
+            except TimeoutError:
+                emit({'type': 'user_question_resolved', 'request_id': request_id, 'expired': True})
+                return None
             emit({'type': 'user_question_resolved', 'request_id': request_id, 'answer': answer})
             return answer
         finally:
@@ -83,13 +89,17 @@ class AskUserToolPlugin(BuiltinPlugin):
                 return {'error': 'Choice questions require at least two options.'}
             if question['type'] == 'text' and question.get('options'):
                 return {'error': 'Text questions do not accept options.'}
+            if question['type'] != 'text' and question.get('input_hint'):
+                return {'error': 'An input hint requires a text question.'}
             if not config.ask_user:
                 return {'error': 'User interaction is unavailable in this task.'}
             answer = await config.ask_user(question)
-            return {'answer': answer}
+            return {'answer': answer} if answer is not None else {'error': 'The input request expired.'}
         ctx.effect(ctx.get('tool.registry').register('ask_user',
             'Ask the user for essential missing information, then wait for their response. '
-            'Use text, single_choice, multiple_choice, or select; provide options for choice types.',
+            'Use text, single_choice, multiple_choice, or select; provide options for choice types. '
+            'When the user needs to supply text from a nearby document or speak a long answer, '
+            'a text question may offer photo_ocr or voice via input_hint. Explain the purpose in the question.',
             PARAMETERS, ask))
 
 

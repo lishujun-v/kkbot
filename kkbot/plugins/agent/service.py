@@ -42,7 +42,6 @@ class Config:
     inspection: Any = field(default=None, repr=False, compare=False)
     subagent_depth: int = 0
     scheduler: Any = field(default=None, repr=False, compare=False)
-    evolution: Any = field(default=None, repr=False, compare=False)
     execution_checkpoint: Callable | None = field(default=None, repr=False, compare=False)
     agent_mode: str = 'react'
     resume_plan: Any = field(default=None, repr=False, compare=False)

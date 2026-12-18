@@ -80,6 +80,12 @@ class Workbench:
 class WorkbenchPlugin(BuiltinPlugin):
     name = 'workbench'
     provides = ('web.workbench',)
+    allow_head = False
+    web_routes = (
+        ('GET', '/api/workbench/files', 'web.workbench', 'directory'),
+        ('GET', '/api/workbench/preview', 'web.workbench', 'preview'),
+        ('GET', '/api/workbench/terminal', 'web.workbench', 'terminal'),
+    )
 
     def __init__(self, config, *, workspace, resolve_workspace):
         super().__init__(config)

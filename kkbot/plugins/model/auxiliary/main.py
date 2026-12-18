@@ -163,6 +163,12 @@ class AuxiliaryModels:
 class AuxiliaryModelsPlugin(BuiltinPlugin):
     name = 'auxiliary-models'
     provides = (AUXILIARY_MODELS,)
+    web_routes = (
+        ('GET', '/api/auxiliary-models', AUXILIARY_MODELS, 'handle'),
+        ('POST', '/api/auxiliary-models', AUXILIARY_MODELS, 'handle'),
+        ('POST', '/api/auxiliary-models/{test:test}', AUXILIARY_MODELS, 'handle'),
+        ('DELETE', '/api/auxiliary-models/{service_id}', AUXILIARY_MODELS, 'handle'),
+    )
 
     def __init__(self, config, *, data_dir):
         super().__init__(config)

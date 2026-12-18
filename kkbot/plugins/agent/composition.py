@@ -3,7 +3,6 @@ from ..model import ModelPlugin
 from ..kkapps.authoring import AppAuthoringPlugin
 from ..observability.trace import TracePlugin
 from ..scheduler.tool import ScheduleToolPlugin
-from ..evolution.tool import EvolutionToolPlugin
 from .code_workflows import CodeWorkflowsPlugin
 from .context import ContextPlugin
 from .context.memory import MemoryPlugin
@@ -31,13 +30,18 @@ from .tools.web_search import WebSearchPlugin
 from .tools.workspace import WorkspaceToolPlugin
 
 
-DEFAULT_PLUGINS = (
-    PromptPlugin, MemoryPlugin, SkillsPlugin, ToolsPlugin, BashToolPlugin,
-    AskUserToolPlugin, CreatePlanToolPlugin, WorkspaceFilesPlugin, WorkspaceToolPlugin, WorkspaceSearchPlugin,
-    BrowserToolPlugin, WebSearchPlugin, SubagentPlugin, ScheduleToolPlugin, EvolutionToolPlugin, ToolExecutorPlugin, ContextPlugin,
-    TaskModesPlugin, CodeWorkflowsPlugin, AppAuthoringPlugin, FlowPlugin, ModelPlugin, RoundOrchestratorPlugin, LoopPlugin, PlannerPlugin,
+CONTEXT_PLUGINS = (PromptPlugin, MemoryPlugin, SkillsPlugin)
+TOOL_PLUGINS = (
+    ToolsPlugin, BashToolPlugin, AskUserToolPlugin, CreatePlanToolPlugin,
+    WorkspaceFilesPlugin, WorkspaceToolPlugin, WorkspaceSearchPlugin,
+    BrowserToolPlugin, WebSearchPlugin, SubagentPlugin, ScheduleToolPlugin, ToolExecutorPlugin,
+)
+WORKFLOW_PLUGINS = (ContextPlugin, TaskModesPlugin, CodeWorkflowsPlugin, AppAuthoringPlugin)
+EXECUTION_PLUGINS = (
+    FlowPlugin, ModelPlugin, RoundOrchestratorPlugin, LoopPlugin, PlannerPlugin,
     PlanExecutorPlugin, StrategyPlugin, OrchestratorPlugin,
 )
+DEFAULT_PLUGINS = CONTEXT_PLUGINS + TOOL_PLUGINS + WORKFLOW_PLUGINS + EXECUTION_PLUGINS
 
 
 def task_plugin_classes(plugins=None):

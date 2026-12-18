@@ -1,0 +1,41 @@
+{
+  "appId": "local.kkbot.desktop",
+  "productName": "KKBot",
+  "directories": {
+    "output": "../dist/electron"
+  },
+  "files": [
+    "out/**/*.js"
+  ],
+  "extraResources": [
+    {
+      "from": "../build/electron-runtime",
+      "to": "runtime"
+    },
+    {
+      "from": "../site/logo.png",
+      "to": "logo.png"
+    }
+  ],
+  "asar": true,
+  "npmRebuild": false,
+  "icon": "../site/logo.png",
+  "mac": {
+    "identity": "-",
+    "icon": "../build/kkbot.icns",
+    "target": "dmg",
+    "category": "public.app-category.productivity",
+    "artifactName": "kkbot-${version}-macOS-${arch}.dmg"
+  },
+  "linux": {
+    "syncDesktopName": true,
+    "maintainer": "KKBot",
+    "target": [
+      "AppImage",
+      "deb"
+    ],
+    "category": "Utility",
+    "artifactName": "kkbot-${version}-linux-${arch}.${ext}"
+  },
+  "electronDist": "node_modules/electron/dist"
+}

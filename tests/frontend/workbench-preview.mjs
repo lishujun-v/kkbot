@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {parseDelimited} from '../../webui/plugins/workbench/delimited.js';
-import {renderFile} from '../../webui/plugins/workbench/preview.js';
-import {changesPane} from '../../webui/plugins/artifacts/changes.js';
+import {parseDelimited} from '../../kkbot/webui/plugins/workbench/delimited.js';
+import {renderFile} from '../../kkbot/webui/plugins/workbench/preview.js';
+import {changesPane} from '../../kkbot/webui/plugins/artifacts/changes.js';
 
 const {rows, columns, truncated} = parseDelimited('\uFEFF名称,备注\r\n甲,"带,逗号"\r\n乙,"跨\r\n行和""引号""",\r\n', ',');
 assert.deepEqual(rows, [['名称', '备注'], ['甲', '带,逗号'], ['乙', '跨\r\n行和"引号"', '']]);

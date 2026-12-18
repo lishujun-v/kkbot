@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {apply} from '../../webui/plugins/message-renderer/main.js';
+import {apply} from '../../kkbot/webui/plugins/message-renderer/main.js';
 let renderer;
 apply({get(){return {escapeHTML:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))};},provide(_,value){renderer=value;}});
 const html=renderer.render('## Title\n\n| A | B |\n| --- | --- |\n| x | y |\n\n```sh\necho <ok>\n```\n\n[bad](javascript:alert(1))');

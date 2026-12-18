@@ -4,14 +4,19 @@
 
 ## 安装与启动
 
-需要 Python 3.10+ 和 [uv](https://docs.astral.sh/uv/)。在项目根目录运行：
+个人版使用 Electron 独立窗口和内置 Python 服务。安装后从「设置 → 模型配置」填写自己的服务商和模型。关闭窗口后可从托盘重新打开，选择「退出 KKBot」会停止服务。官网仅发布静态演示和选定安装包。平台支持、构建和验证范围见 [个人版与官网](docs/personal-distribution.md)。
+
+移动端规划见 [KKBot Mobile 与设备互联设计](docs/mobile-connect.md)，涵盖扫码配对、远程任务、跨端审批和手机原生能力。已提供 [Flutter 局域网原型与真机调试说明](mobile/README.md)。互联默认关闭，按需在设置中开启。
+
+从源码运行桌面端需要 Node.js 22.12+、npm、Git 和 uv。在项目根目录执行以下命令。
 
 ```sh
-uv sync
-uv run kkbot start
+uv python install 3.11
+npm --prefix desktop ci
+npm --prefix desktop start
 ```
 
-打开 http://127.0.0.1:8765，点击「设置」填写协议、模型名称、Base URL 和 API Key。支持 OpenAI Chat Completions 兼容协议与 Anthropic Messages 兼容协议。设置保存后立即生效，无需重启。`uv run kkbot start --port 9000` 可修改端口。
+从源码单独运行 WebUI 时，执行 `uv run kkbot start`，打开 http://127.0.0.1:8765，点击「设置」填写协议、模型名称、Base URL 和 API Key。支持 OpenAI Chat Completions 兼容协议与 Anthropic Messages 兼容协议。设置保存后立即生效，无需重启。`uv run kkbot start --port 9000` 可修改端口。
 
 `start` 默认后台启动，关闭终端后继续运行；进程号记在 `~/.kkbot/kkbot.pid`，日志在 `~/.kkbot/kkbot.log`。配套命令：
 
@@ -24,6 +29,7 @@ uv run kkbot start --foreground  # 前台运行（调试或 systemd 托管时用
 ```
 
 激活环境（`source .venv/bin/activate`）后也可直接运行 `kkbot start` 等命令。
+开发入口仅监听本机，不使用桌面会话鉴权。请勿将它代理到公网。同一数据目录请只运行一个服务，避免重复调度。
 
 浏览器标签页和 WebUI 左侧栏共用彩色 K 标志。默认图片由 Server 插件的 `config.yaml` 指定。沿用默认设置的安装重启后即可看到新标志。自定义时，把 SVG 或 PNG 放到 `~/.kkbot/branding/`，在 `~/.kkbot/plugins.yaml` 的现有 `plugins.server` 条目下添加 `config: {logo: my-logo.svg}`，重启后刷新页面。
 
@@ -58,13 +64,13 @@ Anthropic 协议的 Base URL 可以填写网关根路径或以 `/v1` 结尾的�
 └── workspace/               # Bash 的默认工作目录
 ```
 
-API Key 以明文保存在 `settings.yaml`，文件权限为 0600；请勿上传。尚未保存设置时，OpenAI 环境变量 `OPENAI_API_KEY`、`OPENAI_MODEL`、`OPENAI_BASE_URL` 可作为初始配置。首次创建目录时，旧版项目 `data/` 下已有的设置、Prompt、Memory 和 Skills 会被复制到新目录，原文件保留；以后启动不会覆盖新目录中的文件。
+API Key 以明文保存在 `settings.yaml`，文件权限为 0600；请勿上传。尚未保存设置时，OpenAI 环境变量 `OPENAI_API_KEY`、`OPENAI_MODEL`、`OPENAI_BASE_URL` 可作为初始配置。首次创建目录时会尝试从旧版仓库根目录的 `data/` 导入提示词和记忆，保留原文件。已有用户配置不会被默认模板覆盖。
 
 WebUI 与 Agent Server 由同一个只监听本机的服务提供；前端通过 `/api/ws` WebSocket 接收执行步骤状态、工具调用、工具结果及最终回答。多个会话复用连接，各会话可独立执行任务。同一会话内待发送的消息保留在各自队列。可以切换或新建会话，运行中的会话会在侧栏显示图标。WebUI 已提交的任务由服务端执行，刷新或断线不会取消；同一标签页刷新后会重新打开会话并接收后续进度。`/api/run` 保留 NDJSON HTTP 流兼容接口。会话及事件保存在 `~/.kkbot/workspace/sessions/conversations.sqlite3`，刷新页面后可从对话列表恢复；每次任务的执行轨迹还会写入同目录下的 `<任务ID>.jsonl`。
 
 聊天页和创作中心通过 `GET /api/sessions/{session_id}?view=chat` 读取精简回放。服务端合并相邻的同类文本片段，保留末尾事件序号供断线续传，跳过内部检查点与计划步骤报告。思考过程和工具结果在展开时渲染。省略 `view` 参数仍返回完整事件。
 
-WebUI 在首次进入资料空间、定时任务、创作中心、自我进化、讨论空间和 KKApps 时加载对应的页面插件与样式。首页保留导航入口、角标和应用预览服务。超过 32 轮的聊天按视口和缓冲区挂载消息，滚动时按实际高度更新位置。此优化仅限制页面节点数，完整的精简回放仍会下载到浏览器。
+WebUI 在首次进入资料空间、定时任务、创作中心、讨论空间和 KKApps 时加载对应的页面插件与样式。首页保留导航入口、角标和应用预览服务。超过 32 轮的聊天按视口和缓冲区挂载消息，滚动时按实际高度更新位置。此优化仅限制页面节点数，完整的精简回放仍会下载到浏览器。
 
 服务端 `session-archive` 插件启动 30 秒后开始检查。主对话正在运行时暂停新批次。已结束超过 24 小时的任务会分批将连续模型输出、较大的内部检查点和计划报告无损压缩到同一 SQLite 库的 `event_blocks` 表，每批最多 512 条。任务状态、工具事件和最终答复保留原样。归档游标与压缩块在同一事务内提交，重启后继续。通过 `SessionStore.events_after` 或完整会话接口可读取原始序号和内容，删除会话时归档块同步清理。
 
@@ -76,9 +82,9 @@ SQLite 会复用释放的空间，数据库文件大小通常不会立刻下降�
 
 当前会话的任务结束后，检测到工作目录有文件变化时，右上角的任务侧栏会自动显示文件。工作空间发起的任务和代码模式任务还会展开「文件改动」中的首个可预览差异。关闭侧栏即可回到原来的工作空间。逐行比较以该轮任务开始时的内容为基准，支持在同一会话内回看各轮改动。UTF-8 文本的差异片段随会话保存，文件快照优先采集较小的文件。二进制、超出预算或采集时无法读取的文件会显示对应原因。
 
-从左侧打开工作空间、资料空间、定时任务、创作中心、自我进化、插件、讨论空间或 KKApps，宽屏下左侧保留首页对话，右侧展示功能页。两栏顶部对齐，左栏独立显示对话、轨迹和任务侧栏按钮。拖动分隔线调整宽度。点击对话左上角的按钮收起对话，再点击功能页左上角的按钮展开，当前标签页和内容会保留。窄屏下使用同一按钮在页面与对话之间切换。
+从左侧打开工作空间、资料空间、定时任务、创作中心、讨论空间或 KKApps，宽屏下左侧保留首页对话，右侧展示功能页。两栏顶部对齐，左栏独立显示对话、轨迹和任务侧栏按钮。拖动分隔线调整宽度。点击对话左上角的按钮收起对话，再点击功能页左上角的按钮展开，当前标签页和内容会保留。窄屏下使用同一按钮在页面与对话之间切换。
 
-发送消息时，KKBot 自动获取当前页面的有限快照，例如选中的知识、文件、任务、插件依赖或讨论结论。KKApps 只提供应用信息与可见的标题、选中项、按钮和状态等标签，不读取应用表单值和本地存储。返回首页后，新消息不再附加功能页背景，原会话历史仍保留。除创作项目外，聊天工作目录仍由输入栏控制。
+发送消息时，KKBot 自动获取当前页面的有限快照，例如选中的知识、文件、任务或讨论结论。KKApps 只提供应用信息与可见的标题、选中项、按钮和状态等标签，不读取应用表单值和本地存储。返回首页后，新消息不再附加功能页背景，原会话历史仍保留。除创作项目外，聊天工作目录仍由输入栏控制。
 
 点击最左侧的 **工作空间**，在对话右侧打开工作空间首页。点击文件系统、终端或任务看板的图标，首次打开时才加载项目并新增标签。点击标签末尾的「+」可新建显示项目入口的标签页，选择项目后在该位置打开，已打开的项目会复用原标签。悬停在标签上可点击「×」关闭，关闭运行中的终端前会要求确认。点击标签栏左端的房子图标可返回工作空间首页，再选已打开的项目会切回原标签。点击最左侧导航的首页退出工作空间。宽屏可拖动分隔线调整宽度。文件系统跟随输入框选定的工作目录。打开文件后，左侧目录保留展开状态，右侧按格式渲染。面板较窄时，目录位于预览上方。文件系统支持 HTML 页面、Markdown 排版、CSV / TSV 表格、PDF、PPT / PPTX、常见图片（含 SVG）、音视频以及 UTF-8 源码和配置文件预览。HTML、Markdown、SVG 和表格可切换到源码。HTML 采用隔离的静态预览，可显示内联样式以及工作目录中的相对路径样式表和图片，脚本与远程资源加载均被禁用。工作空间和任务侧栏共用预览上限，PDF 和位图为 16 MB，音视频为 32 MB，文本和 SVG 为 2 MB。PDF 和音视频的可用格式取决于浏览器。文件树提供只读浏览，跳过隐藏项、链接和 kkbot 内部目录。
 
@@ -114,12 +120,6 @@ WebUI 输入框可为每条任务选择工具执行模式，排队任务保留�
 
 Bash 默认优先使用启动 kkbot 的 Python 虚拟环境；`python` 和 `uv run python` 均指向该环境。uv 不会自动同步项目依赖或下载 Python，缓存放在当前工作区的 `.kkbot-uv-cache`。受限模式允许只读访问该虚拟环境及其基础 Python 运行库，不允许修改工作区之外的环境。uv 或 pip 的显式安装命令仍遵循所选执行模式；自动模式并不禁止用户或模型执行安装命令。
 
-## 自我进化
-
-主导航的「自我进化」可接收用户和 KKBot 创建的待办。开启自动执行后，任务按顺序在后台运行。页面提供执行轨迹、用户确认和任务产物。代码方向先由 KKBot 只读分析。你勾选具体目标后，同一次选择组成一个执行批次。详情按顺序展示设计方案、开发说明、pytest 结果和浏览器实测截图，通过验证后即可试用 Git 候选版本。
-
-点击「试用此版本」会在独立端口部署该版本并打开本地默认浏览器。可以从任意待验收版本发起重改，也可以保留所选版本并自动提交到本地目标分支。试用时若需要对话，可以配置独立的测试模型。[自我进化工作台设计与验收](docs/agent-evolution.md)
-
 ## 插件与任务流程
 
 默认任务工具包括 `web_search`、`find_files` 和 `grep`，由任务级运行时加载。
@@ -141,6 +141,19 @@ OpenAI Chat Completions 和 Anthropic Messages 模型请求使用流式响应。
 
 ## 结构与测试
 
+本地运行所需的代码和内置资源统一放在 `kkbot/`，用户可写数据保存在 `~/.kkbot/`。从仓库根目录运行 `uv run kkbot start` 即可开发和调试，无需生成安装包。
+
+| 目录 | 职责 |
+| --- | --- |
+| `kkbot/plugins/`、`kkbot/contracts/` | Python 业务插件和公共契约 |
+| `kkbot/webui/` | 本地界面、前端插件和静态资源 |
+| `kkbot/data/skills/` | 随应用发布的内置技能及参考资料 |
+| `desktop/` | Electron 桌面外壳与安装包配置 |
+| `packaging/` | 准备 Python 运行环境、构建官网 |
+| `site/` | 独立的只读官网 |
+| `tests/`、`docs/`、`design/` | 测试、开发文档和设计资料 |
+| `build/`、`dist/` | 构建中间文件和发布产物 |
+
 - `kkbot/cordis.py`：插件生命周期、依赖和服务管理；`kkbot/cli.py`：启动入口。
 - `kkbot/plugins/observability/logging/`：日志插件，用 loguru 输出、按插件配色并桥接标准库日志。其他插件 `from ..observability.logging import get_logger` 直接使用，不声明服务依赖。
 - `~/.kkbot/plugins.yaml`：应用级插件注册。
@@ -151,7 +164,7 @@ OpenAI Chat Completions 和 Anthropic Messages 模型请求使用流式响应。
 - `kkbot/plugins/model/`：模型协议适配器。
 - `kkbot/plugins/settings/`：本地配置持久化。
 - `kkbot/plugins/server/`：本地静态文件与流式 API。
-- `webui/`：浏览器界面和传输层。设置子页统一位于 `webui/plugins/settings/`。
+- `kkbot/webui/`：浏览器界面和传输层。设置子页统一位于 `kkbot/webui/plugins/settings/`。
 
 ```sh
 uv run python -m unittest discover -s tests -v
@@ -192,17 +205,17 @@ WebUI 主导航的「插件」显示一张静态插件声明图，包含应用�
 
 WebUI 最左侧是常驻主导航。首页旁边的会话栏保留普通会话、项目和搜索。桌面上可拖动分隔线调整宽度，拖到左侧即可收起，再向右拖动即可展开。侧栏按钮也可收展，浏览器会记住桌面宽度和收起状态。窄屏使用抽屉。定时任务页展示最近一次执行时间和结果。
 
-左侧导航用红点标记未读更新，悬停可查看原因。打开对应页面后红点消失，首页按会话分别标记，后台会话在历史列表中也有红点。自我进化有新的待处理状态时显示红点，查看后任务仍保留在队列里。待授权、待回答显示数字，处理后消失。普通更新合并展示，刷新浏览器会保留已读状态，重启服务后重新开始记录。
+左侧导航用红点标记未读更新，悬停可查看原因。打开对应页面后红点消失，首页按会话分别标记，后台会话在历史列表中也有红点。待授权、待回答显示数字，处理后消失。普通更新合并展示，刷新浏览器会保留已读状态，重启服务后重新开始记录。
 
 资料空间的「知识」页读取 Agent 保存的客观知识。3D 图谱默认打开，拖动旋转、滚轮缩放，按住 Shift 拖动可平移。选中节点可阅读原文、来源及关联。「列表」支持按关键词、分类和项目检索全部客观知识。图谱从最近保存的知识开始展示，搜索结果和关联条目可定位到较早保存的节点。「文件」页提供当前工作目录的浏览与预览。
 
 ### WebUI 插件
 
-浏览器界面使用独立于 Python Cordis 的轻量插件宿主，入口在 `webui/main.js`，不改变后端插件的生命周期。内置插件位于 `webui/plugins/`：`chat`、`flow`、`settings`、`settings-general`、`settings-models`、`settings-plugins` 和 `inspection`。宿主按 `inject` 声明的服务依赖启动插件；`apply(ctx)` 可通过 `ctx.get()` 获取已声明的服务、通过 `ctx.provide()` 提供服务、通过 `ctx.slot()` 在指定插槽注册 DOM，并用 `ctx.onDispose()` 注册清理函数。插件只从显式清单加载，新增前端插件需在入口清单中登记并刷新页面；目前不支持从后端插件配置自动发现前端代码或运行时热卸载。主导航由 `navigation` 插件提供。新增导航页可声明依赖 `navigation.ui`，调用 `register({id, label, icon, order, panel, enter, leave})` 注册，返回值用于注销入口。需要新插槽时，在界面中加入 `data-slot`，并在插件中注册贡献。前端代码与 Python 插件之间使用 HTTP / WebSocket 接口通信，不能直接调用 Python 服务。
+浏览器界面使用独立于 Python Cordis 的轻量插件宿主，入口在 `kkbot/webui/main.js`，不改变后端插件的生命周期。内置插件位于 `kkbot/webui/plugins/`：`chat`、`flow`、`settings`、`settings-general`、`settings-models` 和 `settings-help`。宿主按 `inject` 声明的服务依赖启动插件；`apply(ctx)` 可通过 `ctx.get()` 获取已声明的服务、通过 `ctx.provide()` 提供服务、通过 `ctx.slot()` 在指定插槽注册 DOM，并用 `ctx.onDispose()` 注册清理函数。插件只从显式清单加载，新增前端插件需在入口清单中登记并刷新页面；目前不支持从后端插件配置自动发现前端代码或运行时热卸载。主导航由 `navigation` 插件提供。新增导航页可声明依赖 `navigation.ui`，调用 `register({id, label, icon, order, panel, enter, leave})` 注册，返回值用于注销入口。需要新插槽时，在界面中加入 `data-slot`，并在插件中注册贡献。前端代码与 Python 插件之间使用 HTTP / WebSocket 接口通信，不能直接调用 Python 服务。
 
 执行图谱通过输入框旁的「执行图谱」按钮手动打开或关闭，任务执行时仍持续更新状态。
 
-设置入口提供通用设置、模型配置和插件管理。通用设置中的发送快捷键保存在 `~/.kkbot/ui.yaml`；插件管理展示静态插件清单与加载状态，目前不支持在界面中安装、启停或卸载插件。设置外壳通过 `settings.ui` 服务提供 `register({id, label, panel, onOpen})`，前端插件可注册自己的设置分区并在销毁时调用返回的清理函数。
+设置入口提供通用设置、模型配置和帮助。通用设置中的发送快捷键保存在 `~/.kkbot/ui.yaml`。设置外壳通过 `settings.ui` 服务提供 `register({id, label, panel, onOpen})`，前端插件可注册自己的设置分区并在销毁时调用返回的清理函数。
 
 ### 会话与执行记录
 
@@ -229,7 +242,7 @@ Agent 自主选择执行策略。任务从 ReAct 开始，复杂任务可由模�
 
 任务运行时可以停止，停止通过 WebSocket 按任务 ID 请求；等待发送的消息可以移除。模型配置支持设为默认、删除及连接测试（连接测试会向服务商发送一次简短请求）。
 
-前端将会话接口、消息渲染和轨迹查看分别放在 `webui/plugins/session`、`message-renderer` 和 `trajectory`。新增浏览器插件时在 `webui/main.js` 注册，并通过运行时服务声明依赖。
+前端将会话接口、消息渲染和轨迹查看分别放在 `kkbot/webui/plugins/session`、`message-renderer` 和 `trajectory`。新增浏览器插件时在 `kkbot/webui/composition.js` 注册，并通过运行时服务声明依赖。
 
 ### KKApps 应用广场
 
@@ -237,24 +250,24 @@ Agent 自主选择执行策略。任务从 ReAct 开始，复杂任务可由模�
 
 使用 `localStorage` 的应用可以持久保存数据，每个应用独享 5 MiB。应用广场与右侧预览读取同一个应用的数据，kkbot 将改动保存到 `~/.kkbot/app-data/storage.sqlite3`。
 
-在常规或代码模式向 kkbot 发送「创建一个 KKApps 应用」时，模型可通过 `list_skills` 发现 `create_app`，用 `read_skill` 读取工作流程，再用 `read_app_guide` 按需读取[应用清单 v1](data/skills/create_app/references/manifest.md)和[验收与发布](data/skills/create_app/references/verification.md)。
+在常规或代码模式向 kkbot 发送「创建一个 KKApps 应用」时，模型可通过 `list_skills` 发现 `create_app`，用 `read_skill` 读取工作流程，再用 `read_app_guide` 按需读取[应用清单 v1](kkbot/data/skills/create_app/references/manifest.md)和[验收与发布](kkbot/data/skills/create_app/references/verification.md)。
 
-应用广场由服务端 Cordis 插件 `kkbot/plugins/kkapps/` 和 WebUI 导航插件 `webui/plugins/kkapps/` 组成。其下的 `authoring` 任务插件按需读取开发参考，并通过 `publish_app` 校验和安装应用包。创建 KKApps 应用默认包含发布，授权模式会弹出确认卡片。Agent 可自主选择内置 `browser-use` 插件注册的 `browser_use` 工具，设置 `mode="kkapps"` 验收已发布应用。它在发起任务的 WebUI 右侧任务侧栏为每个应用复用一个标签页，每次重新载入应用并按步骤点击、输入和断言，返回步骤结果、页面脚本和资源错误。授权模式会先申请授权。工具使用当前打开 WebUI 的浏览器和 KKApps 的原有 iframe 沙箱，无需单独安装浏览器。第一版应用包可由任意前端技术生成，运行时只接收 `web-static` 构建产物。应用在独立的浏览器沙箱中打开，无宿主 API、Agent 工具或后端进程权限。
+应用广场由服务端 Cordis 插件 `kkbot/plugins/kkapps/` 和 WebUI 导航插件 `kkbot/webui/plugins/kkapps/` 组成。其下的 `authoring` 任务插件按需读取开发参考，并通过 `publish_app` 校验和安装应用包。创建 KKApps 应用默认包含发布，授权模式会弹出确认卡片。Agent 可自主选择内置 `browser-use` 插件注册的 `browser_use` 工具，设置 `mode="kkapps"` 验收已发布应用。它在发起任务的 WebUI 右侧任务侧栏为每个应用复用一个标签页，每次重新载入应用并按步骤点击、输入和断言，返回步骤结果、页面脚本和资源错误。授权模式会先申请授权。工具使用当前打开 WebUI 的浏览器和 KKApps 的原有 iframe 沙箱，无需单独安装浏览器。第一版应用包可由任意前端技术生成，运行时只接收 `web-static` 构建产物。应用在独立的浏览器沙箱中打开，无宿主 API、Agent 工具或后端进程权限。
 
 ### Skills
 
-- **项目级**放在 kkbot 仓库的 `data/skills/<目录>/SKILL.md`，随项目发布。文件头的 `label` 可以是单个模式（如 `label: 代码`）或列表（如 `label: [常规, 调研]`），也接受 `general`、`research`、`code`。省略、留空或填 `[]` 时，三种模式均可见。
+- **项目级**放在 kkbot 仓库的 `kkbot/data/skills/<目录>/SKILL.md`，随项目发布。文件头的 `label` 可以是单个模式（如 `label: 代码`）或列表（如 `label: [常规, 调研]`），也接受 `general`、`research`、`code`。省略、留空或填 `[]` 时，三种模式均可见。
 - **个人级**放在 `~/.kkbot/data/skills/<名称>/SKILL.md`，三种模式均可见，个人文件的 `label` 不参与模式筛选。在两级都可见的同名条目中，项目级优先。旧版会话工作目录下的自定义 Skill 可以移到个人目录。已启用的 marketplace Skill 仍从已安装的插件目录发现。
 
 `list_skills` 返回当前模式的名称、简介、来源和标签。正文通过 `read_skill` 单独读取，只有当前模式可见的 Skill 能被读取。每次任务首次调用技能工具时扫描目录。
 
-### 设置和插件管理
+### 设置和插件配置
 
 设置中的通用页可配置发送快捷键、浅色／深色／跟随系统主题，以及全局背景图片、模糊程度、图片可见度和组件透明度。背景图片在导航栏、功能页和弹窗中保留原色，组件透明度统一控制面板底色。图片支持 PNG、JPEG、WebP、GIF，最大 20 MB；这些偏好保存在 `~/.kkbot/ui.yaml`。
 
 模型配置先建立服务商（协议、Base URL、API Key），再为服务商添加多个模型。每个模型可单独设置上下文窗口、最大输出 token 和 temperature。上下文插件按 JSON 的 UTF-8 字节数估算 token（约 3 字节/token，包含工具定义），达到所选模型上下文窗口的 70% 时，调用当前模型总结较早的完整对话，并保留当前消息及工具调用。未设置窗口时使用 32768 token 估算。摘要随已完成的会话任务保存，下次对话复用；原始会话和轨迹不删除。摘要会产生一次额外模型调用，token 数是估算值，图片等多模态内容的实际消耗可能不同。如果压缩失败且上下文仍超出预算，任务会报错而不会静默丢弃历史。
 
-插件管理页区分内置插件和外部插件。将已安装的 Python 外部插件按 [PLUGIN_SCHEMA.md](PLUGIN_SCHEMA.md) 登记到 `~/.kkbot/plugins.yaml` 后，可以在设置中启用或关闭；此操作会实际装载或卸载 Cordis 插件，并持久化状态。存在其他已启用插件依赖时，关闭会被拒绝。内置插件不能在管理页关闭；应用、连接和任务范围的内置插件由各自的运行时管理。
+外部 Python 插件按 [PLUGIN_SCHEMA.md](PLUGIN_SCHEMA.md) 登记到 `~/.kkbot/plugins.yaml` 后重启生效。内置能力由各级 Cordis 运行时管理。
 
 ### 交互式澄清
 
@@ -284,10 +297,16 @@ Python 宿主可通过 `open_sdk()` 调用 Agent；独立服务通过 `kkbot age
 
 ### 本地浏览器
 
-Agent 工具 `browser_use` 通过参数选择目标。应用预览使用 `mode=kkapps` 和原有的 `app_id`、`steps`，本地操作使用 `mode=local` 和 `operation`，例如 `{"mode":"local","operation":{"action":"open","url":"https://example.org"}}`。本地模式通过 Playwright MCP 连接运行 KKBot 的电脑上的 Chrome 或 Edge。使用 Node.js 20 或以上版本，并安装固定版本的服务端：
+Agent 工具 `browser_use` 通过参数选择目标。应用预览使用 `mode=kkapps` 和原有的 `app_id`、`steps`，本地操作使用 `mode=local` 和 `operation`，例如 `{"mode":"local","operation":{"action":"open","url":"https://example.org"}}`。本地模式默认通过 Playwright MCP 启动运行 KKBot 的电脑上已安装的 Google Chrome。使用 Node.js 20 或以上版本，并安装固定版本的服务端：
 
 ```sh
 npm install --prefix ~/.kkbot/tools/playwright --ignore-scripts @playwright/mcp@0.0.87
 ```
 
-在日常使用的浏览器配置中安装 [Playwright 官方扩展](https://github.com/microsoft/playwright-mcp#browser-extension)。重启 KKBot 后，可以说「在本地浏览器新开一个标签页，打开 https://example.org 并告诉我页面标题」。首次连接时按浏览器提示选择标签页。同一任务内可以列出会话标签、切换、打开网址、查看页面、点击、输入和按键。任务结束时断开连接。远程部署时，工具连接的是运行工具进程的机器。
+重启 KKBot 后，可以说「在本地浏览器新开一个标签页，打开 https://example.org 并告诉我页面标题」。默认无需浏览器扩展。启动 KKBot 前可设置环境变量 `KKBOT_BROWSER_MODE`：
+
+- `persistent`（默认）打开可见的专用 Chrome。首次需要登录时，在专用窗口自行登录。任务结束时关闭浏览器，持久 Cookie 和网站数据保存在 `~/.kkbot/browser/`，后续任务可复用，登录有效期由网站决定。
+- `headless` 在后台使用同一专用配置，适合已登录的网站。
+- `extension` 连接日常使用的 Chrome 或 Edge，需要安装 [Playwright 官方扩展](https://github.com/microsoft/playwright-mcp#browser-extension)，按浏览器提示授权。专用模式不会自动切换到扩展。
+
+同一数据目录下的会话共享专用浏览器登录状态，同一时间只能有一个任务占用该配置。请仅登录愿意让这些任务访问的账号。远程部署时，浏览器运行在工具进程所在的机器上。

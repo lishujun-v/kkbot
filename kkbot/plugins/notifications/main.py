@@ -5,8 +5,8 @@ from uuid import uuid4
 from aiohttp import web
 
 from ..base import BuiltinPlugin
-from ..creation.main import SESSION_PREFIX
-from ..evolution import SESSION_PREFIX as EVOLUTION_PREFIX
+from ..creation import SESSION_PREFIX
+from ..sessions.visibility import RETIRED_PREFIXES
 from ..messaging.message_processor import TERMINAL_EVENTS
 
 NOTIFICATIONS = 'web.notifications'
@@ -42,8 +42,8 @@ class Notifications:
     def observe(self, event):
         kind = event.get('type')
         session = event.get('session_id') or ''
-        if session.startswith(EVOLUTION_PREFIX):
-            return  # Evolution owns its review queue.
+        if session.startswith(RETIRED_PREFIXES):
+            return
         page = 'creation' if session.startswith(SESSION_PREFIX) else 'home'
         run = event.get('run_id')
         if kind in ('approval_request', 'user_question'):

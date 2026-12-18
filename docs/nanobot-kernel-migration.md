@@ -13,7 +13,7 @@
 | MCP | `agent/tools/mcp.py` | 未实现；需要连接管理、工具发现、调用和生命周期清理 |
 | 会话、历史、记忆 | `session/`、`agent/memory.py` | 会话任务出队时从服务端记录读取此前完成的对话，最多 12 轮；已有执行轨迹存储和记忆文件加载，缺少自动记忆整理和完整历史治理 |
 | 子 agent、持续任务 | `agent/subagent.py`、`cron/` | 支持任务内同步子 Agent；持久化一次性和间隔任务支持创建、查看及删除，结果保存在独立会话。后台子 Agent、cron 表达式和定时结果实时推送尚未实现 |
-| 内核 WebSocket | `webui/` | 已有 WebSocket 任务、取消和实时事件；协议与 nanobot 不同，须维持当前 WebUI 兼容 |
+| 内核 WebSocket | `kkbot/webui/` | 已有 WebSocket 任务、取消和实时事件；协议与 nanobot 不同，须维持当前 WebUI 兼容 |
 
 技能优先从当前工作目录下 `skills/<name>/SKILL.md` 加载，同名时覆盖 `~/.kkbot/data/skills/<name>/SKILL.md`。上下文只包含简介，模型可调用 `read_skill` 获取完整内容。插件跟随任务加载和销毁。
 

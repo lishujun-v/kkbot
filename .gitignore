@@ -8,3 +8,8 @@ data/.settings-*
 .kkbot-uv-cache/
 /sessions/
 .DS_Store
+
+/dist/
+/build/
+/desktop/node_modules/
+/desktop/out/

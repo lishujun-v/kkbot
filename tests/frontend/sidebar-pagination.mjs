@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {apply} from '../../webui/plugins/chat/main.js';
+import {apply} from '../../kkbot/webui/plugins/chat/main.js';
 class Element {
   dispatchEvent(){}
   constructor(){this.children=[];this.selectors=new Map();this.value='';this.style={};this.className='';this.textContent='';this.options=[];this.selectedOptions=[];this.dataset={};}

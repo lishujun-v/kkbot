@@ -14,6 +14,11 @@ MATERIALS = 'web.materials'
 class MaterialsPlugin(BuiltinPlugin):
     name = 'materials'
     provides = (MATERIALS,)
+    web_routes = (
+        ('GET', '/api/materials/knowledge', MATERIALS, 'handle'),
+        ('GET', '/api/materials/knowledge/{operation:graph|filters}', MATERIALS, 'handle'),
+        ('GET', r'/api/materials/knowledge/{node_id:\d+}', MATERIALS, 'handle'),
+    )
 
     def __init__(self, config, *, data_dir):
         super().__init__(config)
@@ -37,6 +42,10 @@ class MaterialsPlugin(BuiltinPlugin):
             raise ValueError('检索条件过长或包含无效字符')
         return maintain_knowledge(self.directory, 'search', after=after, limit=24,
                                   **{key: value or None for key, value in filters.items()})
+
+    def import_note(self, content):
+        return maintain_knowledge(self.directory, 'add', content=content,
+                                  category='inbox', source='iPhone')
 
     async def handle(self, request):
         headers = {'Cache-Control': 'no-store'}
