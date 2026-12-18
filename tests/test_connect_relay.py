@@ -78,3 +78,56 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await phone.close()
         await desktop.receive(timeout=2)
         self.assertTrue(desktop.closed)
+
+    async def test_desktop_recovers_after_tunnel_error_and_phone_disconnect(self):
+        import hashlib
+        import ssl
+        from unittest.mock import patch
+        from kkbot.plugins.connectivity.signaling.tunnel import tunnel
+
+        secret = b's' * 32
+        self.room = hashlib.sha256(b'kkbot/tls/1/' + secret).hexdigest()
+        signal = Signaling(str(self.client.make_url('/signal').with_scheme('ws')), self.token)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        attempts = 0
+        ended = asyncio.Event()
+
+        async def fail_once(*args):
+            nonlocal attempts
+            attempts += 1
+            try:
+                if attempts == 1:
+                    raise RuntimeError('simulated tunnel failure')
+                await tunnel(*args)
+            finally:
+                ended.set()
+
+        async def registered():
+            while self.room not in signal.relays:
+                if task.done():
+                    task.result()
+                    self.fail('listener exited')
+                await asyncio.sleep(.01)
+
+        with patch('kkbot.plugins.connectivity.signaling.main.tunnel', fail_once):
+            task = asyncio.create_task(signal.listen(secret, None, tls=(context, None)))
+            try:
+                for index in range(3):
+                    await asyncio.wait_for(registered(), 3)
+                    self.assertFalse(signal.connected)
+                    phone = await self.connect('phone', mode='tls')
+                    self.assertEqual(await phone.receive_json(timeout=2), {'tls': 1})
+                    if index == 0:
+                        await phone.receive(timeout=2)
+                        self.assertTrue(phone.closed)
+                    else:
+                        await phone.close()
+                    await asyncio.wait_for(ended.wait(), 2)
+                    ended.clear()
+                self.assertEqual(attempts, 3)
+                await asyncio.wait_for(registered(), 3)
+            finally:
+                task.cancel()
+                await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 3)
+            self.assertFalse(signal.relays)
+            self.assertTrue(task.cancelled())

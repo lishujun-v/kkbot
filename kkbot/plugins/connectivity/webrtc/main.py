@@ -114,7 +114,10 @@ class Remote:
             return '请安装 remote 依赖'
         if not self.listeners:
             return '等待设备同步'
-        return '信令已连接' if self.signal.connected else '信令连接中'
+        count = len(self.listeners)
+        relay = '中继就绪' if len(self.signal.relays) == count else f'中继连接中 ({len(self.signal.relays)}/{count})'
+        rtc = '信令已连接' if len(self.signal.connected) == count else '信令连接中'
+        return f'{relay} · {rtc}'
 
     def register(self, key, secret, session, context):
         if not self.signal.configured or not importlib.util.find_spec('aiortc'):

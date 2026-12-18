@@ -26,7 +26,12 @@ async def tunnel(ws, context, session):
         protocol = asyncio.StreamReaderProtocol(reader)
         transport, _ = await loop.connect_accepted_socket(
             lambda: protocol, inside, ssl=context, ssl_handshake_timeout=10)
-        await session(reader, asyncio.StreamWriter(transport, protocol, reader, loop))
+        try:
+            await session(reader, asyncio.StreamWriter(transport, protocol, reader, loop))
+        finally:
+            # The transport owns inside. Once forwarding ends there is no
+            # peer to complete TLS shutdown, so release it through asyncio.
+            transport.abort()
 
     tasks = [asyncio.create_task(fn()) for fn in (receive, transmit, serve)]
     try:
@@ -36,4 +41,3 @@ async def tunnel(ws, context, session):
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         outside.close()
-        inside.close()
