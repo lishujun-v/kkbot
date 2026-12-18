@@ -5,7 +5,7 @@ export const inject = ['settings.ui'];
 
 const routeLabel = host => host === 'usb' ? 'USB · iPhone' : `Wi-Fi · ${host}`;
 const availableHosts = state => state.usb ? ['usb', ...state.addresses] : state.addresses;
-const staleHost = state => Boolean(state.host && !availableHosts(state).includes(state.host));
+const staleHost = state => Boolean(state.host && (state.local_ready === false || !availableHosts(state).includes(state.host)));
 const hasPairing = state => Boolean(state.qr || state.offer);
 
 const actionErrors = {
@@ -108,7 +108,7 @@ export function apply(ctx) {
     $('[data-route]').textContent = enabled
       ? routeLabel(state.host) + (state.host === 'usb' && state.fallback ? ' · 已设备用 Wi-Fi' : '') : '';
     notice('[data-network-warning]', stale
-      ? '当前连接方式已失效，请在「连接设置」中关闭互联，再选择可用的连接方式。' : '');
+      ? '本地连接不可用。请在「连接设置」查看远程状态，或关闭互联后重新选择本地连接方式。' : '');
     $('.device-list-section').hidden = false;
     updateRows();
     if (dialog.open) renderDialog();

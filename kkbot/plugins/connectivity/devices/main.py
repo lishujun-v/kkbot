@@ -30,6 +30,8 @@ class Devices:
             db = sqlite3.connect(self.root / 'devices.db')
             db.row_factory = sqlite3.Row
             db.executescript('''
+                CREATE TABLE IF NOT EXISTS transport_settings (
+                    id INTEGER PRIMARY KEY CHECK(id=1), host TEXT NOT NULL, fallback TEXT);
                 CREATE TABLE IF NOT EXISTS devices (
                     id TEXT PRIMARY KEY, name TEXT, session TEXT, stop INTEGER, seen INTEGER);
                 CREATE TABLE IF NOT EXISTS submissions (
@@ -51,6 +53,16 @@ class Devices:
         if self._db:
             self._db.close()
             self._db = None
+
+    def transport_settings(self):
+        if (self.root / 'devices.db').exists():
+            return self.db.execute('SELECT host, fallback FROM transport_settings WHERE id=1').fetchone()
+
+    def save_transport(self, host=None, fallback=None):
+        with self.db:
+            self.db.execute('DELETE FROM transport_settings')
+            if host:
+                self.db.execute('INSERT INTO transport_settings VALUES (1,?,?)', (host, fallback))
 
     def grant(self, key):
         return self.db.execute('SELECT * FROM devices WHERE id=?', (key,)).fetchone()
