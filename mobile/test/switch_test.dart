@@ -24,7 +24,9 @@ void main() {
     await tester.pumpWidget(const KKBot());
     await tester.pumpAndSettle();
     Future<void> navigate(String label) async {
-      await tester.tap(find.text(label));
+      await tester.tap(
+        label == '对话' ? find.bySemanticsLabel('对话') : find.byTooltip(label),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -43,7 +45,10 @@ void main() {
     await tester.tap(find.text('继续'));
     await tester.pumpAndSettle();
     expect(find.text('草稿'), findsNothing);
-    expect(find.byTooltip(RegExp(r'^电脑b · ')), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('对话')).hint,
+      startsWith('电脑b · '),
+    );
     expect(find.byType(TextField), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

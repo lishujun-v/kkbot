@@ -38,8 +38,6 @@
 	<string>语音输入时使用麦克风，录音仅在本机识别。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择照片作为附件或在本机提取文字。</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>将普通话转成可编辑的消息草稿，确认发送后才会提交文字。</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

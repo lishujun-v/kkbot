@@ -10,6 +10,7 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ('index.html', 'site.css', 'demo.js', 'logo.png')
 PLATFORMS = {
+    'windows-x64-wsl2.zip': ('Windows 11 · x64', '需要 WSL 2 和 Ubuntu，未签名'),
     'macOS-arm64.dmg': ('macOS · Apple Silicon', '临时签名，尚未公证'),
     'macOS-x64.dmg': ('macOS · Intel', '尚未实机验证'),
     'linux-amd64.deb': ('Linux · amd64', 'Debian / Ubuntu，尚未实机验证'),
@@ -26,7 +27,11 @@ def download(package, stage, preview):
     label, status = PLATFORMS[match[2]]
     target = stage / package.name
     shutil.copyfile(package, target)
-    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    checksum = hashlib.sha256()
+    with target.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            checksum.update(chunk)
+    digest = checksum.hexdigest()
     (stage / (target.name + '.sha256')).write_text(f'{digest}  {target.name}\n')
     size = target.stat().st_size / 1048576
     note = f'<small>{status}</small>' if preview else ''
@@ -50,8 +55,11 @@ def build(output, packages=(), *, preview=False):
             index = stage / 'index.html'
             heading = '测试版下载' if preview else '下载个人版'
             section = f'<div id="releases"><strong>{heading}</strong>{"".join(links)}</div>'
-            index.write_text(re.sub(r'<div id="releases">.*?</div>', section, index.read_text(encoding='utf-8')),
-                             encoding='utf-8')
+            html, count = re.subn(r'<div id="releases">.*?</div>', section, index.read_text(encoding='utf-8'))
+            if count != 1:
+                raise ValueError('Expected one download section')
+            html = html.replace('版本信息 ↓', heading + ' ↓').replace('查看版本 ↓', heading + ' ↓')
+            index.write_text(html, encoding='utf-8')
         bundle = Path(tmp) / 'kkbot-site.zip'
         with ZipFile(bundle, 'w') as archive:
             for path in stage.iterdir():

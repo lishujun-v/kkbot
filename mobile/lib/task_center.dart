@@ -8,9 +8,17 @@ import 'schedules.dart';
 import 'mobile_ui.dart';
 
 class TaskCenter extends StatefulWidget {
-  const TaskCenter(this.pc, this.chat, {super.key, this.foreground = true});
+  const TaskCenter(
+    this.pc,
+    this.chat, {
+    super.key,
+    this.foreground = true,
+    this.history,
+    this.live,
+  });
   final Computer pc;
   final VoidCallback chat;
+  final VoidCallback? history, live;
   final bool foreground;
 
   @override
@@ -22,7 +30,14 @@ class _TaskCenterState extends State<TaskCenter> {
 
   Widget content() {
     final pc = widget.pc;
-    if (section == 0) return TaskList(pc, widget.chat);
+    if (section == 0) {
+      return TaskList(
+        pc,
+        widget.chat,
+        history: widget.history,
+        live: widget.live,
+      );
+    }
     if (!pc.ready) return const Center(child: Text('请先连接电脑'));
     final operation = section == 1 ? 'tasks' : 'schedules';
     final grant = section == 1 ? '允许查看电脑任务' : '允许管理定时任务';
@@ -175,13 +190,19 @@ class _ComputerTasksState extends State<_ComputerTasks> {
             const ListTile(title: Text('运行与排队'), dense: true),
             if (active.isEmpty) const ListTile(title: Text('暂无进行中的任务')),
             for (final item in active)
-              task(context, Map<String, dynamic>.from(item)),
+              Glass(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: task(context, Map<String, dynamic>.from(item)),
+              ),
             if (snapshot?['more_active'] == true)
               const ListTile(title: Text('当前展示最近 30 条进行中的任务')),
             const ListTile(title: Text('最近结束'), dense: true),
             if (recent.isEmpty) const ListTile(title: Text('暂无结束的任务')),
             for (final item in recent)
-              task(context, Map<String, dynamic>.from(item)),
+              Glass(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: task(context, Map<String, dynamic>.from(item)),
+              ),
           ],
         ],
       ),

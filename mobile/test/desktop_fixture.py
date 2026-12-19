@@ -81,6 +81,7 @@ async def main():
         paths = initialize(AppPaths(Path(root)/'.kkbot'), legacy_data=Path(root)/'missing')
         maintain_knowledge(paths.data / 'memories', 'add', content='编码器用于特征提取')
         (paths.workspace / '测试').mkdir()
+        (paths.workspace / '测试' / '说明.md').write_bytes(b'example')
         store = SimpleNamespace(
             load=lambda: dict(api_key='test', model='mock'),
             profiles=lambda: dict(profiles=[dict(id='selected', model='selected', provider_id='local test',
@@ -106,7 +107,7 @@ async def main():
                 key = pairing.offer['id']
                 pairing.decide(pairing.offer['ticket'], True, True)
                 transport.devices.set_approval(key, True)
-                for grant in ('files', 'knowledge', 'directory', 'tasks', 'schedules',
+                for grant in ('files', 'knowledge', 'directory', 'workspace_read', 'tasks', 'schedules',
                               'run_options', 'workspaces', 'knowledge_import', 'auto_run'):
                     transport.devices.set_permission(key, grant, True)
             if await asyncio.to_thread(sys.stdin.readline) == 'counts\n':

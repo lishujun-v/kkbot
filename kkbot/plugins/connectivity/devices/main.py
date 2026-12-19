@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from ...base import BuiltinPlugin
 
 DEVICES = 'mobile.devices'
-PERMISSIONS = ('approval', 'files', 'knowledge', 'directory', 'tasks', 'schedules',
+PERMISSIONS = ('approval', 'files', 'knowledge', 'directory', 'workspace_read', 'tasks', 'schedules',
                'run_options', 'workspaces', 'knowledge_import', 'auto_run')
 
 

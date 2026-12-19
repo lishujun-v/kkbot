@@ -1,8 +1,22 @@
+import 'composer_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 const localInput = MethodChannel('kkbot/local_input');
+
+// A partial recovered after interruption or timeout is never safe to send.
+Future<({String? text, bool recovered})> listenLocally() async {
+  try {
+    return (
+      text: await localInput.invokeMethod<String>('listen'),
+      recovered: false,
+    );
+  } on PlatformException catch (error) {
+    if (error.code != 'speech' || error.details is! String) rethrow;
+    return (text: error.details as String, recovered: true);
+  }
+}
 
 /// Preserve the original draft when the combined text exceeds the gateway limit.
 bool insertRecognition(TextEditingController input, String text) {
@@ -20,35 +34,14 @@ bool insertRecognition(TextEditingController input, String text) {
 }
 
 Future<String?> recognize(BuildContext context, {String? hint}) async {
-  final choice = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (id, icon, label) in [
-              ('speech', Icons.mic_none_rounded, '语音输入'),
-              ('camera', Icons.camera_alt_outlined, '拍照提取文字'),
-              ('gallery', Icons.photo_outlined, '从相册提取文字'),
-            ])
-              if (hint == null ||
-                  (hint == 'voice' ? id == 'speech' : id != 'speech'))
-                ListTile(
-                  leading: Icon(icon),
-                  title: Text(label),
-                  onTap: () => Navigator.pop(ctx, id),
-                ),
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('仅在本机识别，文字将插入草稿'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  final choice = await composerSources<String>(context, '仅在本机识别，文字将插入草稿', [
+    if (hint == null || hint == 'voice')
+      ('speech', Icons.mic_none_rounded, '语音输入'),
+    if (hint != 'voice') ...[
+      ('camera', Icons.camera_alt_outlined, '拍照'),
+      ('gallery', Icons.photo_outlined, '相册'),
+    ],
+  ]);
   if (choice == null || !context.mounted) return null;
   if (choice == 'speech') {
     return showModalBottomSheet<String>(
@@ -76,6 +69,7 @@ class DictationSheet extends StatefulWidget {
 
 class _DictationState extends State<DictationSheet> {
   String transcript = '';
+  String preparing = '正在准备本机识别…';
   String? error;
   bool recording = false, finishing = false, closing = false;
 
@@ -85,6 +79,7 @@ class _DictationState extends State<DictationSheet> {
     localInput.setMethodCallHandler((call) async {
       if (!mounted || closing) return;
       setState(() {
+        if (call.method == 'preparing') preparing = call.arguments as String;
         if (call.method == 'recording') recording = true;
         if (call.method == 'partial') transcript = call.arguments as String;
       });
@@ -94,10 +89,10 @@ class _DictationState extends State<DictationSheet> {
 
   Future<void> listen() async {
     try {
-      final text = await localInput.invokeMethod<String>('listen');
+      final result = await listenLocally();
       if (mounted && !closing) {
         closing = true;
-        Navigator.pop(context, text);
+        Navigator.pop(context, result.text);
       }
     } on PlatformException catch (e) {
       if (mounted) setState(() => error = e.message ?? '请使用键盘输入');
@@ -133,7 +128,7 @@ class _DictationState extends State<DictationSheet> {
                       ? '正在整理文字…'
                       : recording
                       ? '正在听 · 普通话'
-                      : '正在准备本机识别…'),
+                      : preparing),
             ),
             const SizedBox(height: 16),
             if (error == null)

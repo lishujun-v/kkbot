@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'composer_sheet.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -11,30 +12,11 @@ import 'link.dart';
 typedef Attachment = ({String name, Uint8List bytes});
 
 Future<Attachment?> pickAttachment(BuildContext context) async {
-  final source = await showModalBottomSheet<int>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ListTile(title: Text('添加附件')),
-          for (final (i, icon, title) in [
-            (0, Icons.photo_outlined, '从相册选择'),
-            (1, Icons.camera_alt_outlined, '拍照'),
-            (2, Icons.folder_outlined, '选择文件'),
-          ])
-            ListTile(
-              leading: Icon(icon),
-              title: Text(title),
-              onTap: () => Navigator.pop(ctx, i),
-            ),
-          const Text('每次可发送一个附件，最大 10 MB'),
-          const SizedBox(height: 16),
-        ],
-      ),
-    ),
-  );
+  final source = await composerSources<int>(context, '每次可发送一个附件，最大 10 MB', [
+    (0, Icons.photo_outlined, '相册'),
+    (1, Icons.camera_alt_outlined, '拍照'),
+    (2, Icons.folder_outlined, '文件'),
+  ]);
   if (source == null) return null;
   String name;
   Uint8List bytes;
@@ -78,24 +60,45 @@ Future<void> openDelivery(
   BuildContext context,
   Computer pc,
   String id,
-  Data item,
-) async {
+  Data item, {
+  bool save = false,
+}) async {
   final pin = pc.target?['pin'];
   try {
-    final bytes = await pc.files.download(id, item['file']);
+    final bytes = item['parts'] != null
+        ? await pc.files.workspace(
+            (item['parts'] as List).cast<String>(),
+            item['revision'],
+          )
+        : await pc.files.download(id, item['file']);
     if (!context.mounted || !pc.files.allowed || pin != pc.target?['pin']) {
       return;
     }
     final name = (item['name'] as String).split('/').last;
+    if (save) {
+      try {
+        await FilePicker.saveFile(fileName: name, bytes: bytes);
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('无法保存，请检查存储空间和权限')));
+        }
+      }
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute<void>(builder: (_) => FilePreview(name, bytes)),
     );
-  } catch (_) {
+  } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('传输失败，文件可能已变化或连接中断')));
+      final hint = error is FileChanged
+          ? '文件已更新或移走，请刷新列表'
+          : !pc.ready
+          ? '连接已断开，请重连后重试'
+          : '读取失败，请刷新列表或检查电脑端文件权限';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(hint)));
     }
   }
 }
@@ -118,6 +121,18 @@ class DeliveryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = (item['name'] as String).split('/').last;
     final size = item['size'] as int;
+    final changed = item['status'] == 'changed';
+    final latest = item['parts'] != null;
+    final String? blocked = item['status'] == 'missing'
+        ? '文件已移走或不可访问'
+        : changed && !latest
+        ? '文件已更新，原版本不可用'
+        : size > Transfers.limit
+        ? '超过 10 MB，请在电脑查看'
+        : latest && item['revision'] == null
+        ? '此文件不支持读取'
+        : null;
+    final enabled = pc.files.enabled && blocked == null;
     final image = _isImage(_extension(name));
     final colors = Theme.of(context).colorScheme;
     return ListTile(
@@ -136,12 +151,14 @@ class DeliveryTile extends StatelessWidget {
       ),
       title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        size > Transfers.limit ? '超过 10 MB，请在电脑查看' : _fileSize(size),
+        blocked ??
+            (changed ? '已更新 · 查看最新版 · ${_fileSize(size)}' : _fileSize(size)),
       ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: pc.files.enabled && size <= Transfers.limit
-          ? () => openDelivery(context, pc, id, item)
+      trailing: blocked == null ? const Icon(Icons.chevron_right) : null,
+      onLongPress: enabled
+          ? () => openDelivery(context, pc, id, item, save: true)
           : null,
+      onTap: enabled ? () => openDelivery(context, pc, id, item) : null,
     );
   }
 }
@@ -298,7 +315,10 @@ class _MaterialsState extends State<MaterialsPage> {
           }
           if (index <= files.length) {
             final row = files[index - 1];
-            return DeliveryTile(pc, row.message, row.item);
+            return Glass(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: DeliveryTile(pc, row.message, row.item),
+            );
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,7 +447,7 @@ class _FilePreviewState extends State<FilePreview> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => GlassScaffold(
     appBar: AppBar(
       title: const Text('文件预览'),
       actions: [

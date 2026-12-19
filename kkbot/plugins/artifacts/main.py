@@ -185,14 +185,26 @@ class WorkspaceArtifacts:
                 raise FileNotFoundError
             yield stream, info.st_size
 
-    @contextmanager
-    def open_file(self, workdir, record):
-        relative = PurePosixPath(record['path'])
+    def _target(self, workdir, path):
+        relative = PurePosixPath(path)
         target = workdir / relative
         if (relative.is_absolute() or not relative.parts or not self._visible(relative)
                 or any(parent in SKIP_DIRECTORIES for parent in relative.parts[:-1])
                 or any(target.is_relative_to(path) for path in self.private)):
             raise FileNotFoundError
+        return target
+
+    def current_record(self, workdir, path):
+        target = self._target(workdir, path)
+        with self._directory(target.parent) as parent:
+            info = os.stat(target.name, dir_fd=parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise FileNotFoundError
+            return dict(path=path, size=info.st_size, version=file_version(info))
+
+    @contextmanager
+    def open_file(self, workdir, record):
+        target = self._target(workdir, record['path'])
         with self._directory(target.parent) as parent:
             with self._open_record(parent, target.name, record.get('version')) as opened:
                 yield opened

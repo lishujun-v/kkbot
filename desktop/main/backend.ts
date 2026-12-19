@@ -5,8 +5,34 @@ import { createInterface } from 'node:readline'
 export interface Connection { url: string; session: string }
 
 export function startBackend(runtime: string, cwd: string, onExit: (message: string) => void) {
-  const child = spawn(join(runtime, 'bin/python3'), ['-I', '-B', '-u', '-m', 'kkbot.cli', 'desktop'],
-    { cwd, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
+  const args = ['-I', '-B', '-u', '-m', 'kkbot.cli', 'desktop']
+  const windows = process.platform === 'win32'
+  const env = { ...process.env }
+  let exe = join(runtime, 'bin/python3')
+  if (windows) {
+    exe = join(env.SystemRoot || 'C:\\Windows', 'System32', 'wsl.exe')
+    env.KKBOT_BUNDLE = join(runtime, '..', 'backend.tar.gz')
+    env.WSLENV = ['KKBOT_BUNDLE/p', env.WSLENV].filter(Boolean).join(':')
+    // Pass the Windows path via WSLENV, never interpolate it into shell code.
+    const bootstrap = `set -eu
+      umask 077
+      test "$(id -u)" != 0
+      cd "$HOME"
+      base="$HOME/.cache/kkbot-desktop"
+      mkdir -p "$base"
+      digest=$(sha256sum < "$KKBOT_BUNDLE")
+      dir="$base/\${digest%% *}"
+      if [ ! -x "$dir/bin/python3" ]; then
+        tmp=$(mktemp -d "$base/stage.XXXXXXXX")
+        trap 'rm -rf "$tmp"' EXIT
+        tar -xzf "$KKBOT_BUNDLE" -C "$tmp"
+        mv -T "$tmp" "$dir"
+        trap - EXIT
+      fi
+      exec "$dir/bin/python3" "$@"`
+    args.unshift('-d', 'Ubuntu', '--exec', '/bin/sh', '-c', bootstrap, 'kkbot')
+  }
+  const child = spawn(exe, args, { cwd, env, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
   const lines = createInterface({ input: child.stdout })
   let stopping = false
   let running = false
@@ -16,7 +42,7 @@ export function startBackend(runtime: string, cwd: string, onExit: (message: str
     child.once('error', error => { clearTimeout(timeout); reject(error) })
     child.once('close', code => {
       clearTimeout(timeout)
-      const message = '本地服务已停止（' + code + '）'
+      const message = windows && !running ? '请确认已安装 WSL 2 和 Ubuntu，并已创建普通用户。' : '本地服务已停止（' + code + '）'
       if (!running) reject(new Error(message))
       else if (!stopping) onExit(message)
     })

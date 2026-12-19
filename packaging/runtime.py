@@ -61,7 +61,7 @@ def assemble(temp, runtime, linux_x64):
             shutil.copy2(shared, lib.parent / shared.name, follow_symlinks=False)
     target = lib / 'site-packages'
     req = temp / 'requirements.txt'
-    run('uv', 'export', '--locked', '--no-dev', '--no-emit-project', '--quiet', '-o', req)
+    run('uv', 'export', '--locked', '--extra', 'remote', '--no-dev', '--no-emit-project', '--quiet', '-o', req)
     run('uv', 'pip', 'install', *interpreter, '--require-hashes', '--only-binary', ':all:',
         '--target', target, '--link-mode', 'copy', '-r', req)
     # Build in a clean directory, avoiding stale setuptools build/lib contents.
@@ -77,7 +77,7 @@ def assemble(temp, runtime, linux_x64):
     if linux_x64:
         return
     run(runtime / 'bin/python3', '-I', '-B', '-c',
-        'from kkbot.plugins.server.http import ASSETS; from kkbot.plugins.server.websocket import create_app; '
+        'import aiortc, httpcore, h2; from kkbot.plugins.server.http import ASSETS; from kkbot.plugins.server.websocket import create_app; '
         'from kkbot.plugins.desktop import DesktopPlugin; assert (ASSETS/"index.html").is_file()')
 
 

@@ -115,9 +115,19 @@ class _BrowseState extends State<_Browse> {
     load();
   }
 
+  bool get canRead =>
+      widget.catalog.allowed.contains('workspace_read') &&
+      widget.catalog.pc.files.allowed;
+
   Widget row(Data item) {
     if (!notes) {
       final folder = item['folder'] == true;
+      if (!folder && canRead) {
+        return DeliveryTile(widget.catalog.pc, '', {
+          ...item,
+          'parts': [...parts, item['name']],
+        });
+      }
       return ListTile(
         leading: Icon(
           folder ? Icons.folder_outlined : Icons.description_outlined,
@@ -164,7 +174,7 @@ class _BrowseState extends State<_Browse> {
               Navigator.push<void>(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => Scaffold(
+                  builder: (_) => GlassScaffold(
                     appBar: AppBar(title: const Text('知识详情')),
                     body: SafeArea(
                       child: ListenableBuilder(
@@ -250,11 +260,22 @@ class _BrowseState extends State<_Browse> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
+            subtitle: notes
+                ? null
+                : Text(
+                    canRead ? '轻点预览 · 长按保存到文件' : '请在电脑端开启「读取工作目录文件」和「传输附件和交付物」',
+                  ),
             trailing: IconButton(
               tooltip: '刷新',
               icon: const Icon(Icons.refresh),
               onPressed: loading ? null : () => load(),
             ),
+          ),
+        if (!notes && widget.catalog.pc.files.working)
+          LinearProgressIndicator(
+            value: widget.catalog.pc.files.progress == 0
+                ? null
+                : widget.catalog.pc.files.progress,
           ),
         Expanded(
           child: ListView.builder(
@@ -280,7 +301,7 @@ class _BrowseState extends State<_Browse> {
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                       const SizedBox(height: 10),
-                      Card(
+                      Glass(
                         margin: EdgeInsets.zero,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -306,8 +327,11 @@ class _BrowseState extends State<_Browse> {
                 );
               }
               if (i <= items.length) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                return Glass(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   child: row(items[i - 1]),
                 );
               }

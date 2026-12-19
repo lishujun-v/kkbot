@@ -2,7 +2,6 @@
 import asyncio
 import ipaddress
 import json
-import logging
 import secrets
 import sqlite3
 import time
@@ -12,6 +11,7 @@ from aiohttp import web
 from cryptography.exceptions import InvalidSignature
 
 from ...base import BuiltinPlugin
+from ...observability.logging import get_logger
 from . import usb
 from ..webrtc import WEBRTC
 from ..catalog import DIRECTORIES
@@ -21,7 +21,7 @@ from ..push import PUSH
 from ..pairing import PAIRING
 
 TRANSPORT = 'mobile.transport'
-AVAILABLE = tuple(field for field in PERMISSIONS if field not in ('directory', 'workspaces') or DIRECTORIES)
+AVAILABLE = tuple(field for field in PERMISSIONS if field not in ('directory', 'workspace_read', 'workspaces') or DIRECTORIES)
 PERMISSION_ACTIONS = {f'set_{field}' for field in AVAILABLE}
 LAN = tuple(map(ipaddress.ip_network, ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12')))
 
@@ -78,7 +78,7 @@ class Transport:
             if settings:
                 await self.listen(settings['host'], fallback=settings['fallback'], restoring=True)
         except (ValueError, OSError, sqlite3.Error):
-            logging.getLogger(__name__).exception('Cannot restore device connections')
+            get_logger(__name__).exception('Cannot restore device connections')
             await self.close()
 
     async def listen(self, host, port=49179, fallback=None, *, restoring=False):
@@ -99,7 +99,7 @@ class Transport:
                 if not restoring:
                     raise
                 # Never bind a different interface or block outbound relay registration.
-                logging.getLogger(__name__).warning('Saved LAN listener unavailable at startup')
+                get_logger(__name__).warning('Saved LAN listener unavailable at startup')
         self.host, self.port = host, usb.PORT if wired else port
         if wired:
             self.cable = usb.UsbLink(context, self._wired)

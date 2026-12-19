@@ -53,9 +53,8 @@ class ChatStart extends StatelessWidget {
                   delay: .13 * (i + 1),
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 9),
-                    child: Material(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(20),
+                    child: Glass(
+                      radius: 22,
                       child: ListTile(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
@@ -100,7 +99,12 @@ class IconTile extends StatelessWidget {
     width: 36,
     height: 36,
     decoration: BoxDecoration(
-      color: color,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color.lerp(color, Colors.white, .4)!, color],
+      ),
+      border: Border.all(color: Colors.white60),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Icon(icon, color: plum, size: 21),
@@ -111,7 +115,7 @@ class PairSteps extends StatelessWidget {
   const PairSteps({super.key});
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Glass(
     margin: EdgeInsets.zero,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),

@@ -54,6 +54,43 @@ class MobileFilesTests(unittest.IsolatedAsyncioTestCase):
         (self.root / '结果 1.md').write_bytes(b'changed')
         self.assertTrue((await self.request('open', **info))['error'])
 
+        changed = (await self.request('list', message='message'))['items'][0]
+        self.assertEqual(changed['status'], 'changed')
+        self.assertNotIn('parts', changed)
+        self.devices.set_permission('phone', 'directory', True)
+        self.assertTrue((await self.request('workspace', parts=['结果 1.md'], revision='old'))['error'])
+        self.devices.set_permission('phone', 'workspace_read', True)
+        latest = (await self.request('list', message='message'))['items'][0]
+        params = dict(parts=latest['parts'], revision=latest['revision'])
+        self.assertEqual((await self.request('workspace', **params))['size'], 7)
+        self.assertEqual(base64.b64decode((await self.request('get', offset=0))['data']), b'changed')
+        self.devices.set_permission('phone', 'workspace_read', False)
+        self.assertTrue((await self.request('get', offset=0))['error'])
+        self.assertTrue((await self.request('workspace', **params))['error'])
+        self.devices.set_permission('phone', 'workspace_read', True)
+        (self.root / '结果 1.md').write_bytes(b'updated')
+        self.assertEqual((await self.request('workspace', **params))['reason'], 'changed')
+        (self.root / '结果 1.md').unlink()
+        self.assertEqual((await self.request('list', message='message'))['items'][0]['status'], 'missing')
+
+    async def test_workspace_boundaries(self):
+        from kkbot.plugins.connectivity.catalog import version_token
+        for field in ('files', 'directory', 'workspace_read'):
+            self.devices.set_permission('phone', field, True)
+        (self.root / 'link').symlink_to(self.root)
+        for name in ['.private', 'sessions/log', 'uploads/file', 'safe/file']:
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b'secret')
+            if name == 'safe/file':
+                (self.root / 'alias').symlink_to(path)
+                paths = [['alias'], ['link', 'safe', 'file'], ['safe/file'], ['..', self.root.name, 'safe', 'file']]
+            else:
+                paths = [name.split('/')]
+            for parts in paths:
+                result = await self.request('workspace', parts=parts, revision=version_token(file_version(path.stat())))
+                self.assertTrue(result['error'])
+
     async def test_upload_integrity_and_reconnect(self):
         self.devices.set_permission('phone', 'files', True)
         for name, size in (('../file', 1), ('a/b', 1), ('ok', LIMIT+1), ('a\nb', 2)):

@@ -79,6 +79,10 @@ export function apply(ctx) {
       setStatus(row.querySelector('[data-online]'), device.online ? '在线' : '离线', device.online ? 'on' : 'off');
       const when = device.seen ? new Date(device.seen * 1000).toLocaleString() : '暂无记录';
       row.querySelector('[data-seen]').textContent = '上次连接 · ' + when;
+      const readStatus = row.querySelector('[data-read-status]');
+      readStatus.hidden = !state.permissions?.includes('workspace_read');
+      readStatus.textContent = '读取工作目录文件 · ' + (!device.workspace_read ? '未开启'
+        : device.directory && device.files ? '已开启' : '还需开启浏览和传输权限');
       const button = row.querySelector('button');
       button.setAttribute('aria-label', '管理 ' + device.name + ' 的权限');
       button.disabled = busy;
@@ -177,6 +181,7 @@ export function apply(ctx) {
         ? (state.usb_status || '扫码时请保持 USB 数据线连接。')
         : '请保持手机和电脑连接同一个可互访的 Wi-Fi。')
       : '请返回「连接设置」，检查互联状态。';
+    if (qr) $('[data-scan-help]').textContent += ' iPhone 版需 iOS 26 或更高版本。';
     notice('[data-scan-time]', qr ? `二维码剩余 ${state.ttl} 秒` : '');
     if (offer) {
       $('[data-pair-name]').textContent = offer.name;

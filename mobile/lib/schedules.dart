@@ -1,3 +1,4 @@
+import 'mobile_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'link.dart';
@@ -224,7 +225,15 @@ class _SchedulesState extends State<Schedules> {
                 ? 1
                 : items.length + (after == null ? 0 : 1),
             itemBuilder: (context, index) {
-              if (index < items.length) return _tile(items[index]);
+              if (index < items.length) {
+                return Glass(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: _tile(items[index]),
+                );
+              }
               if (items.isEmpty) {
                 return ListTile(title: Text(loaded ? '暂无定时任务' : '等待获取定时任务'));
               }
@@ -305,7 +314,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => GlassScaffold(
     appBar: AppBar(title: Text(widget.job == null ? '新建定时任务' : '编辑定时任务')),
     body: SafeArea(
       child: Column(

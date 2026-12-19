@@ -25,6 +25,10 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json(dict(role=role, room=self.room, **fields))
         return ws
 
+    async def test_binary_deployment_probe(self):
+        from connect.check import check_relay
+        await check_relay(self.client.session, str(self.client.make_url('/signal')), self.token)
+
     async def test_credentials_and_isolation(self):
         wrong = await self.connect('desktop', token='wrong')
         await wrong.receive(timeout=1)

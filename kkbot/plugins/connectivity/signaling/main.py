@@ -3,7 +3,6 @@ import asyncio
 import base64
 import hashlib
 import json
-import logging
 import os
 import re
 import secrets
@@ -15,9 +14,10 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ...base import BuiltinPlugin
+from ...observability.logging import get_logger
 from .tunnel import tunnel
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 SIGNALING = 'mobile.signaling'
 
 
@@ -106,7 +106,7 @@ class Signaling:
                 except Exception as exc:
                     # This is the long-lived per-device retry boundary. Never log
                     # credentials, frame contents or URLs. Cancellation propagates.
-                    logger.warning('Mobile %s disconnected (%s), retry in %ds',
+                    logger.warning('Mobile {} disconnected ({}), retry in {}s',
                                    mode, type(exc).__name__, delay)
                 finally:
                     active.discard(room)
