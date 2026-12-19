@@ -1,23 +1,26 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
+import 'glass.dart';
+export 'glass.dart';
 
 ThemeData mobileTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final background = Color(dark ? 0xff141222 : 0xfff6f5fc);
-  final surface = Color(dark ? 0xff211e35 : 0xffffffff);
-  final ink = Color(dark ? 0xfffaf8ff : 0xff241e40);
-  final muted = Color(dark ? 0xffc6c1dc : 0xff625e78);
-  final accent = Color(dark ? 0xffc4afff : 0xff623df3);
-  final tint = Color(dark ? 0xff3f3366 : 0xffebe5ff);
-  final line = Color(dark ? 0xff413c57 : 0xffe1def0);
+  final background = Color(dark ? 0xff0a1228 : 0xffeaf2ff);
+  final surface = Color(dark ? 0xff101c35 : 0xffffffff);
+  final ink = Color(dark ? 0xfff5f9ff : 0xff10203d);
+  final muted = Color(dark ? 0xffd2e1fa : 0xff344968);
+  final accent = Color(dark ? 0xff93cdff : 0xff0054bc);
+  final tint = Color(dark ? 0xff354f78 : 0xffd7ebff);
+  final line = Color(dark ? 0xff52678b : 0xffb1c8e3);
   final colors = ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
       .copyWith(
         primary: accent,
-        onPrimary: dark ? const Color(0xff2c165c) : Colors.white,
+        onPrimary: dark ? const Color(0xff05254a) : Colors.white,
         surface: surface,
         surfaceContainerLow: background,
         surfaceContainer: surface,
         surfaceContainerHigh: tint,
-        surfaceContainerHighest: Color(dark ? 0xff2e2946 : 0xffeceaf6),
+        surfaceContainerHighest: Color(dark ? 0xff233752 : 0xffe2edfc),
         onSurface: ink,
         onSurfaceVariant: muted,
         secondaryContainer: tint,
@@ -29,16 +32,29 @@ ThemeData mobileTheme(Brightness brightness) {
         error: Color(dark ? 0xffffc1b7 : 0xff9a332b),
       );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+  final overlay = surface.withValues(alpha: .96);
   final theme = ThemeData(
+    dialogTheme: DialogThemeData(backgroundColor: overlay, shape: shape),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(overlay),
+        shape: WidgetStatePropertyAll(shape),
+      ),
+    ),
+    iconTheme: IconThemeData(color: ink),
     useMaterial3: true,
     colorScheme: colors,
     scaffoldBackgroundColor: background,
     dividerColor: line,
     textSelectionTheme: TextSelectionThemeData(cursorColor: accent),
     appBarTheme: AppBarTheme(
+      systemOverlayStyle: dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: background,
+      backgroundColor: Colors.transparent,
+      foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(
         color: ink,
@@ -47,17 +63,17 @@ ThemeData mobileTheme(Brightness brightness) {
       ),
     ),
     cardTheme: CardThemeData(elevation: 0, color: surface, shape: shape),
-    popupMenuTheme: PopupMenuThemeData(color: surface, shape: shape),
+    popupMenuTheme: PopupMenuThemeData(color: overlay, shape: shape),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: surface,
-      modalBackgroundColor: surface,
+      backgroundColor: overlay,
+      modalBackgroundColor: overlay,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
+      fillColor: surface.withValues(alpha: .68),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -77,6 +93,7 @@ ThemeData mobileTheme(Brightness brightness) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(48, 48),
+        backgroundColor: surface.withValues(alpha: .38),
         side: BorderSide(color: line),
         shape: shape,
       ),
@@ -99,13 +116,11 @@ class SectionSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+    return Glass(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(13),
-      ),
+      radius: 28,
+      blur: true,
       child: Row(
         children: [
           for (final (index, label) in labels.indexed)
@@ -125,7 +140,7 @@ class SectionSwitch extends StatelessWidget {
                         ? colors.onPrimary
                         : colors.onSurfaceVariant,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(22),
                     ),
                   ),
                   child: Text(label, textAlign: TextAlign.center),
@@ -232,11 +247,14 @@ class BotAvatar extends StatelessWidget {
               width: size,
               height: size,
               decoration: BoxDecoration(
-                color: lime,
+                color: Theme.of(
+                  context,
+                ).colorScheme.surface.withValues(alpha: .6),
+                border: Border.all(color: Colors.white.withValues(alpha: .62)),
                 borderRadius: BorderRadius.circular(size / 4),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x282e1a82),
+                    color: Color(0x38224a8a),
                     blurRadius: 22,
                     offset: Offset(0, 10),
                   ),

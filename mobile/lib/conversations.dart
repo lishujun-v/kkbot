@@ -8,6 +8,44 @@ import 'request_card.dart';
 import 'mobile_ui.dart';
 import 'materials.dart';
 
+class _ReadAloud extends StatelessWidget {
+  const _ReadAloud(this.turn);
+  final Turn turn;
+  static final active = ValueNotifier<Turn?>(null);
+
+  Future<void> toggle(BuildContext context) async {
+    final stop = active.value == turn;
+    active.value = stop ? null : turn;
+    try {
+      await localInput.invokeMethod<void>(
+        stop ? 'stopReading' : 'speak',
+        stop ? null : turn.text,
+      );
+    } on PlatformException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message ?? '本机朗读不可用')));
+      }
+    } finally {
+      if (!stop && active.value == turn) active.value = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: active,
+    builder: (context, current, _) => IconButton(
+      tooltip: current == turn ? '停止朗读' : '朗读回复',
+      onPressed: () => toggle(context),
+      icon: Icon(
+        current == turn ? Icons.stop_circle_outlined : Icons.volume_up_outlined,
+        size: 20,
+      ),
+    ),
+  );
+}
+
 class Reply extends StatelessWidget {
   const Reply(this.turn, {super.key});
   final Turn turn;
@@ -91,81 +129,68 @@ class TurnView extends StatelessWidget {
             constraints: BoxConstraints(
               maxWidth: MediaQuery.sizeOf(context).width * .82,
             ),
-            decoration: BoxDecoration(
+            child: Glass(
               color: colors.primary,
-              borderRadius: const BorderRadius.all(
-                Radius.circular(21),
-              ).copyWith(bottomRight: const Radius.circular(6)),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: SelectableText(
-              t.prompt,
-              style: TextStyle(
-                color: colors.onPrimary,
-                fontSize: 16,
-                height: 1.45,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: SelectableText(
+                t.prompt,
+                style: TextStyle(
+                  color: colors.onPrimary,
+                  fontSize: 16,
+                  height: 1.45,
+                ),
               ),
             ),
           ),
         ),
         const SizedBox(height: 14),
-        if (!t.done || t.text.isNotEmpty)
-          _ReplyHeading(
-            t.done
-                ? null
-                : pc.ready
-                ? t.liveStatus
-                : '连接已断开，正在重连…',
-          ),
-        if (t.text.isNotEmpty) ...[const SizedBox(height: 8), Reply(t)],
-        if (t.done && t.text.contains(']('))
-          ReplyDeliveries(pc, t, key: ValueKey(t.id)),
-        if (t.done)
-          Row(
-            children: [
-              if (t.text.isNotEmpty)
-                IconButton(
-                  tooltip: '复制回复',
-                  onPressed: () => copy(context, t.text),
-                  icon: const Icon(Icons.copy_outlined, size: 19),
-                ),
-              if (defaultTargetPlatform == TargetPlatform.iOS &&
-                  t.outcome == 'completed' &&
-                  t.text.isNotEmpty)
-                IconButton(
-                  tooltip: '朗读或停止朗读',
-                  onPressed: () async {
-                    try {
-                      await localInput.invokeMethod<void>('speak', t.text);
-                    } on PlatformException {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('本机朗读不可用')),
-                        );
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.volume_up_outlined, size: 20),
-                ),
-              PopupMenuButton<String>(
-                tooltip: '消息操作',
-                onSelected: (action) {
-                  if (action == 'reuse') {
-                    onReuse?.call(t.input);
-                  } else {
-                    copy(context, t.input);
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'copy_prompt',
-                    child: Text('复制提问'),
+        if (t.done || t.text.isNotEmpty)
+          Glass(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (t.text.isNotEmpty) Reply(t),
+                if (t.done && t.text.contains(']('))
+                  ReplyDeliveries(pc, t, key: ValueKey(t.id)),
+                if (t.done)
+                  Row(
+                    children: [
+                      if (t.text.isNotEmpty)
+                        IconButton(
+                          tooltip: '复制回复',
+                          onPressed: () => copy(context, t.text),
+                          icon: const Icon(Icons.copy_outlined, size: 19),
+                        ),
+                      if (defaultTargetPlatform == TargetPlatform.iOS &&
+                          t.outcome == 'completed' &&
+                          t.text.isNotEmpty)
+                        _ReadAloud(t),
+                      PopupMenuButton<String>(
+                        tooltip: '消息操作',
+                        onSelected: (action) {
+                          if (action == 'reuse') {
+                            onReuse?.call(t.input);
+                          } else {
+                            copy(context, t.input);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'copy_prompt',
+                            child: Text('复制提问'),
+                          ),
+                          if (onReuse != null)
+                            const PopupMenuItem(
+                              value: 'reuse',
+                              child: Text('编辑后重发'),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                  if (onReuse != null)
-                    const PopupMenuItem(value: 'reuse', child: Text('编辑后重发')),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         for (final req in t.pending.values)
           RequestCard(key: ValueKey(req['request_id']), pc: pc, request: req),
@@ -173,35 +198,6 @@ class TurnView extends StatelessWidget {
       ],
     );
   }
-}
-
-class _ReplyHeading extends StatelessWidget {
-  const _ReplyHeading(this.status);
-  final String? status;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      const BotAvatar(30),
-      const SizedBox(width: 8),
-      Text('KKBot', style: Theme.of(context).textTheme.labelLarge),
-      if (status != null) ...[
-        const SizedBox(width: 8),
-        Flexible(
-          child: AnimatedSwitcher(
-            duration: motion(context, 180),
-            child: Text(
-              status!,
-              key: ValueKey(status),
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-          ),
-        ),
-      ],
-    ],
-  );
 }
 
 class ThreadList extends StatelessWidget {
@@ -270,9 +266,10 @@ class ThreadList extends StatelessWidget {
 }
 
 class TaskList extends StatelessWidget {
-  const TaskList(this.pc, this.chat, {super.key});
+  const TaskList(this.pc, this.chat, {super.key, this.history, this.live});
   final Computer pc;
   final VoidCallback chat;
+  final VoidCallback? history, live;
   @override
   Widget build(BuildContext context) {
     final latest = pc.latest;
@@ -286,7 +283,7 @@ class TaskList extends StatelessWidget {
           sliver: SliverList.list(
             children: [
               if (active != null)
-                Card(
+                Glass(
                   margin: EdgeInsets.zero,
                   color: active.pending.isEmpty
                       ? colors.surface
@@ -310,6 +307,12 @@ class TaskList extends StatelessWidget {
                             attention: active.pending.isNotEmpty,
                           ),
                         ),
+                        if (live != null)
+                          TextButton.icon(
+                            onPressed: live,
+                            icon: const Icon(Icons.lock_clock_outlined),
+                            label: const Text('在锁屏显示当前任务'),
+                          ),
                         if (active.pending.isNotEmpty)
                           OutlinedButton(
                             onPressed: chat,
@@ -319,9 +322,16 @@ class TaskList extends StatelessWidget {
                     ),
                   ),
                 ),
-              const ListTile(
+              ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text('近期执行'),
+                title: const Text('近期执行'),
+                trailing: pc.history.supported
+                    ? TextButton.icon(
+                        onPressed: history,
+                        icon: const Icon(Icons.history_rounded),
+                        label: const Text('历史会话'),
+                      )
+                    : null,
               ),
               if (recent == 0) const Text('本会话暂无已结束的任务'),
             ],
@@ -333,27 +343,31 @@ class TaskList extends StatelessWidget {
             itemCount: recent,
             itemBuilder: (context, index) {
               final turn = pc.turns[recent - index - 1];
-              return ExpansionTile(
-                key: PageStorageKey(turn.id),
-                tilePadding: EdgeInsets.zero,
-                title: Text(
-                  turn.prompt,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Align(
-                  alignment: Alignment.centerLeft,
-                  child: StatusLabel(
-                    stateLabel(turn),
-                    error: turn.outcome == 'failed',
+              return Glass(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ExpansionTile(
+                  key: PageStorageKey(turn.id),
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    turn.prompt,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  subtitle: Align(
+                    alignment: Alignment.centerLeft,
+                    child: StatusLabel(
+                      stateLabel(turn),
+                      error: turn.outcome == 'failed',
+                    ),
+                  ),
+                  leading: Icon(
+                    turn.outcome == 'completed'
+                        ? Icons.check_rounded
+                        : Icons.info_outline,
+                  ),
+                  children: [if (turn.text.isNotEmpty) Reply(turn)],
                 ),
-                leading: Icon(
-                  turn.outcome == 'completed'
-                      ? Icons.check_rounded
-                      : Icons.info_outline,
-                ),
-                children: [if (turn.text.isNotEmpty) Reply(turn)],
               );
             },
           ),

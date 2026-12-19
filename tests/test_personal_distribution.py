@@ -100,9 +100,12 @@ def test_website_releases_are_explicit(tmp_path):
     build = runpy.run_path(str(ROOT / 'packaging/build_site.py'))['build']
     package = tmp_path / 'kkbot-0.1.0-linux-amd64.deb'
     package.write_bytes(b'test')
-    build(tmp_path, [package], preview=True)
+    windows = tmp_path / 'kkbot-0.1.0-windows-x64-wsl2.zip'
+    windows.write_bytes(b'windows')
+    build(tmp_path, [package, windows], preview=True)
+    assert 'WSL 2' in (tmp_path / 'site/index.html').read_text()
     index = tmp_path / 'site/index.html'
-    assert '测试版下载' in index.read_text()
+    assert index.read_text().count('测试版下载') == 3
     assert (index.parent / package.name).read_bytes() == b'test'
     assert (index.parent / (package.name + '.sha256')).is_file()
     with pytest.raises(ValueError):
@@ -110,6 +113,8 @@ def test_website_releases_are_explicit(tmp_path):
     assert '测试版下载' in index.read_text()
     build(tmp_path)
     assert not (index.parent / package.name).exists()
+    assert '下载' not in index.read_text()
+    assert 'Windows' not in index.read_text()
 
 
 def test_electron_parent_disconnect_stops_session(monkeypatch, capsys):

@@ -1,3 +1,4 @@
+import 'mobile_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'link.dart';
 import 'local_input.dart';
@@ -71,7 +72,7 @@ class _RequestCardState extends State<RequestCard> {
     };
     final theme = Theme.of(context);
     final valid = text ? answer.text.trim().isNotEmpty : choices.isNotEmpty;
-    return Card(
+    return Glass(
       margin: const EdgeInsets.symmetric(vertical: 12),
       color: approval ? theme.colorScheme.tertiaryContainer : null,
       child: Padding(

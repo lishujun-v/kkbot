@@ -1,4 +1,4 @@
-"""One bounded transfer per authenticated peer. No client-provided desktop paths."""
+"""One bounded transfer per authenticated peer. Only relative visible names under the authorized workspace."""
 import asyncio
 import base64
 import hashlib
@@ -7,6 +7,8 @@ import re
 import uuid
 from pathlib import Path
 from urllib.parse import unquote
+
+from ..catalog import DIRECTORIES, version_token, visible
 
 LIMIT = 10 * 1024 * 1024
 CHUNK = 24 * 1024
@@ -36,6 +38,38 @@ class Transfers:
         self.devices, self.key = devices, key
         self.access, self.artifacts = access, artifacts
         self.upload = self.download = None
+        self.workspace_download = False
+
+    def workspace_allowed(self):
+        grant = self.devices.grant(self.key)
+        return DIRECTORIES and grant and grant['directory'] and grant['workspace_read']
+
+    def describe(self, items, workspace):
+        rows = []
+        for key, (root, item) in items.items():
+            path = item['path']
+            row = dict(file=key, name=path, size=item['size'])
+            rows.append(row)
+            try:
+                current = self.artifacts.current_record(root, path)
+            except OSError:
+                row['status'] = 'missing'
+                continue
+            if current['version'] != item['version']:
+                row['status'] = 'changed'
+                if workspace and root.is_relative_to(workspace):
+                    parts = list((root / path).relative_to(workspace).parts)
+                    if len(parts) <= 33 and all(map(visible, parts)):
+                        row.update(parts=parts, size=current['size'], revision=version_token(current['version']))
+        return rows
+
+    def current(self, root, parts, revision):
+        if not isinstance(parts, list) or not 1 <= len(parts) <= 33 or not all(map(visible, parts)):
+            raise ValueError
+        item = self.artifacts.current_record(root, '/'.join(parts))
+        if version_token(item['version']) != revision:
+            raise FileNotFoundError
+        return item
 
     def allowed(self):
         grant = self.devices.grant(self.key)
@@ -66,7 +100,10 @@ class Transfers:
             if size > LIMIT:
                 raise ValueError
             data = stream.read(size)
-            if len(data) != size:
+            if (len(data) != size or
+                    self.artifacts.current_record(root, item['path'])['version'] != item['version']):
+                raise FileNotFoundError
+            if size != item['size']:
                 raise ValueError
             return data, hashlib.sha256(data).hexdigest()
 
@@ -77,13 +114,17 @@ class Transfers:
         try:
             if not self.allowed():
                 raise ValueError
+            workspace = msg.get('op') == 'workspace' or (msg.get('op') == 'get' and self.workspace_download)
+            if workspace and not self.workspace_allowed():
+                raise PermissionError
             result = await self.handle(msg)
-            if not self.allowed():
+            if not self.allowed() or (workspace and not self.workspace_allowed()):
                 raise ValueError
             return dict(type='file', id=rid, **result)
-        except (KeyError, TypeError, ValueError, OSError):
+        except (KeyError, TypeError, ValueError, OSError) as error:
             self.upload = self.download = None
-            return dict(type='file', id=rid, error=True)
+            reason = 'changed' if isinstance(error, FileNotFoundError) else 'unavailable'
+            return dict(type='file', id=rid, error=True, reason=reason)
 
     async def handle(self, msg):
         op = msg['op']
@@ -105,10 +146,15 @@ class Transfers:
             return dict(offset=len(data))
         if op == 'list':
             items = await self.deliveries(msg['message'])
-            return dict(items=[dict(file=f, name=item['path'], size=item['size'])
-                               for f, (_, item) in items.items()])
-        if op == 'open':
-            root, item = (await self.deliveries(msg['message']))[msg['file']]
+            workspace = self.access.resolve_workspace(None) if self.workspace_allowed() else None
+            return dict(items=await asyncio.to_thread(self.describe, items, workspace))
+        if op in ('open', 'workspace'):
+            self.workspace_download = op == 'workspace'
+            if self.workspace_download:
+                root = self.access.resolve_workspace(None)
+                item = await asyncio.to_thread(self.current, root, msg['parts'], msg['revision'])
+            else:
+                root, item = (await self.deliveries(msg['message']))[msg['file']]
             data, digest = await asyncio.to_thread(self.read, root, item)
             self.upload = None
             self.download = data

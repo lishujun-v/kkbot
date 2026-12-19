@@ -4,7 +4,7 @@ import 'package:kkbot_mobile/link.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('Live status sits beside the avatar before any reply', (
+  testWidgets('No reply heading or empty assistant bubble before content', (
     tester,
   ) async {
     final pc = Computer()..ready = true;
@@ -12,10 +12,8 @@ void main() {
     final turn = Turn('test', '问题')..phase = '正在制定计划…';
     Widget view() => MaterialApp(home: Scaffold(body: TurnView(pc, turn)));
     await tester.pumpWidget(view());
-    expect(
-      tester.getCenter(find.text('正在制定计划…')).dx,
-      greaterThan(tester.getCenter(find.text('KKBot')).dx),
-    );
+    expect(find.text('KKBot'), findsNothing);
+    expect(find.text('正在制定计划…'), findsNothing);
     turn.pending['x'] = {'type': 'approval_request', 'request_id': 'x'};
     expect(turn.liveStatus, '等待授权…');
     turn.pending.clear();

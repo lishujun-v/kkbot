@@ -7,10 +7,11 @@ import sys
 from urllib.parse import urlsplit
 
 import aiohttp
-from aioice.turn import create_turn_endpoint
 
 
 async def allocation(server):
+    from aioice.turn import create_turn_endpoint
+
     uri = urlsplit(server['urls'].replace('turn:', 'turn://', 1))
     protocol = 'tcp' if uri.query == 'transport=tcp' else 'udp'
     try:
@@ -27,6 +28,28 @@ async def allocation(server):
         return False
 
 
+async def check_relay(client, url, token):
+    """Exercise the primary binary route independently of WebRTC and TURN."""
+    room = secrets.token_hex(32)
+    async with client.ws_connect(url) as desktop:
+        if str(desktop._response.url) != url:
+            raise ValueError('Unexpected redirect')
+        await desktop.send_json(dict(role='desktop', room=room, mode='tls', token=token))
+        if await desktop.receive_json(timeout=6) != {'tls': 1}:
+            raise ValueError('Relay registration failed')
+        async with client.ws_connect(url) as phone:
+            await phone.send_json(dict(role='phone', room=room, mode='tls'))
+            if (await phone.receive_json(timeout=6) != {'tls': 1}
+                    or await desktop.receive_json(timeout=6) != {'start': 1}):
+                raise ValueError('Relay pairing failed')
+            for sender, receiver in ((phone, desktop), (desktop, phone)):
+                payload = secrets.token_bytes(16384)
+                await sender.send_bytes(payload)
+                if await receiver.receive_bytes(timeout=6) != payload:
+                    raise ValueError('Relay forwarding failed')
+    print('Binary relay OK', flush=True)
+
+
 async def main():
     config = json.loads((Path.home()/'.kkbot/data/connectivity/remote.json').read_text())
     url = config['url']
@@ -34,6 +57,7 @@ async def main():
         raise ValueError('A WSS URL is required')
     room = secrets.token_hex(32)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as client:
+        await check_relay(client, url, config['token'])
         async with client.ws_connect(url) as desktop:
             if str(desktop._response.url) != url:
                 raise ValueError('Unexpected redirect')

@@ -1,3 +1,5 @@
+import 'appearance.dart';
+import 'composer_sheet.dart';
 import 'welcome.dart';
 import 'library.dart';
 import 'home_menu.dart';
@@ -20,20 +22,36 @@ import 'knowledge_inbox.dart';
 import 'materials.dart';
 import 'computer_list.dart';
 
-void main() => runApp(const KKBot());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final appearance = Appearance();
+  await appearance.restore();
+  runApp(KKBot(appearance: appearance));
+}
 
-class KKBot extends StatelessWidget {
-  const KKBot({super.key});
+class KKBot extends StatefulWidget {
+  const KKBot({super.key, this.appearance});
+  final Appearance? appearance;
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'KKBot',
-      debugShowCheckedModeBanner: false,
-      theme: mobileTheme(Brightness.light),
-      darkTheme: mobileTheme(Brightness.dark),
-      home: const Home(),
-    );
-  }
+  State<KKBot> createState() => _KKBotState();
+}
+
+class _KKBotState extends State<KKBot> {
+  late final appearance = widget.appearance ?? Appearance();
+  @override
+  Widget build(BuildContext context) => AppearanceScope(
+    notifier: appearance,
+    child: Builder(
+      builder: (context) => MaterialApp(
+        title: 'KKBot',
+        debugShowCheckedModeBanner: false,
+        themeMode: AppearanceScope.of(context)!.mode,
+        theme: mobileTheme(Brightness.light),
+        darkTheme: mobileTheme(Brightness.dark),
+        home: const Home(),
+      ),
+    ),
+  );
 }
 
 class Home extends StatefulWidget {
@@ -46,17 +64,20 @@ class _HomeState extends State<Home> {
   final pc = Computer();
   late final TaskAlerts alerts;
   HomePage page = HomePage.conversation;
-  final pages = PageController(keepPage: false);
+  final pages = PageController(
+    initialPage: HomePage.conversation.position,
+    keepPage: false,
+  );
 
   void navigate(HomePage destination) {
     if (!pages.hasClients) return;
     final duration = motion(context, 260);
     if (duration == Duration.zero ||
-        (page.index - destination.index).abs() > 1) {
-      pages.jumpToPage(destination.index);
+        (page.position - destination.position).abs() > 1) {
+      pages.jumpToPage(destination.position);
     } else {
       pages.animateToPage(
-        destination.index,
+        destination.position,
         duration: duration,
         curve: Curves.easeOutCubic,
       );
@@ -64,7 +85,7 @@ class _HomeState extends State<Home> {
   }
 
   void pageChanged(int index) {
-    final destination = HomePage.values[index];
+    final destination = HomePage.swipeOrder[index];
     FocusManager.instance.primaryFocus?.unfocus();
     inputFocus.unfocus();
     alerts.view(destination.index, alerts.foreground);
@@ -116,11 +137,9 @@ class _HomeState extends State<Home> {
   Future<void> configureComposer() async {
     final pin = pc.target?['pin'];
     inputFocus.unfocus();
-    final result = await showModalBottomSheet<SendSettings>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => ListenableBuilder(
+    final result = await composerSheet<SendSettings>(
+      context,
+      (_) => ListenableBuilder(
         listenable: pc,
         builder: (_, _) => ComposerSettings(pc, options),
       ),
@@ -162,15 +181,27 @@ class _HomeState extends State<Home> {
   }
 
   bool recognizing = false, voiceMode = false;
-  Future<void> capture(Future<String?> Function() read) async {
+  bool get voiceCanSend =>
+      pc.ready &&
+      !pc.busy &&
+      !pc.history.loading &&
+      !pc.changing &&
+      !pc.files.working &&
+      attachment == null &&
+      input.text.isEmpty;
+
+  Future<void> capture(Future<Recognition> Function() read) async {
     if (recognizing || sending) return;
     final pin = pc.target?['pin'];
     final thread = current;
     setState(() => recognizing = true);
     try {
-      final text = (await read())?.trim();
+      final result = await read();
+      final text = result.text?.trim();
       if (!mounted || text == null) return;
-      if (page != HomePage.conversation ||
+      final direct = result.action == VoiceAction.send && voiceCanSend;
+      if (!alerts.foreground ||
+          page != HomePage.conversation ||
           pin != pc.target?['pin'] ||
           thread != current) {
         notice('会话已变化，未插入识别结果');
@@ -178,6 +209,15 @@ class _HomeState extends State<Home> {
         notice('未识别到文字，请重试');
       } else if (!insertRecognition(input, text)) {
         notice('插入后将超过 8000 字，请缩小识别范围');
+      } else if (direct) {
+        await send();
+      } else if (result.action == VoiceAction.edit) {
+        setState(() => voiceMode = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && page == HomePage.conversation) {
+            inputFocus.requestFocus();
+          }
+        });
       }
     } on PlatformException catch (error) {
       notice(
@@ -279,6 +319,7 @@ class _HomeState extends State<Home> {
       onOpened: () {
         drafts[current] = input.text;
         input.text = drafts[id] ?? '';
+        navigate(HomePage.conversation);
       },
     );
   }
@@ -334,9 +375,9 @@ class _HomeState extends State<Home> {
     drafts.clear();
     options = const ComposerOptions();
     attachment = null;
-    if (pages.hasClients) pages.jumpToPage(0);
+    if (pages.hasClients) pages.jumpToPage(HomePage.conversation.position);
     page = HomePage.conversation;
-    alerts.view(0, alerts.foreground);
+    alerts.view(HomePage.conversation.index, alerts.foreground);
   }
 
   Future<bool> confirmSwitch(String title, String detail) async {
@@ -448,28 +489,11 @@ class _HomeState extends State<Home> {
             ),
           ListenableBuilder(
             listenable: inputFocus,
-            builder: (_, child) => AnimatedContainer(
-              duration: motion(context, 200),
-              decoration: BoxDecoration(
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.primary.withValues(
-                      alpha: inputFocus.hasFocus ? .13 : .065,
-                    ),
-                    blurRadius: 20,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                border: Border.all(
-                  color: inputFocus.hasFocus
-                      ? colors.primary
-                      : colors.outlineVariant,
-                  width: 1.4,
-                ),
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: child,
+            builder: (_, child) => Glass(
+              blur: true,
+              radius: 26,
+              focused: inputFocus.hasFocus,
+              child: child!,
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
@@ -535,6 +559,7 @@ class _HomeState extends State<Home> {
                   if (voiceMode)
                     VoiceInput(
                       enabled: !locked && !pc.history.loading,
+                      canSend: voiceCanSend,
                       capture: capture,
                     ),
                   Row(
@@ -547,12 +572,16 @@ class _HomeState extends State<Home> {
                             child: TextButton(
                               onPressed: enabled ? configureComposer : null,
                               style: TextButton.styleFrom(
-                                backgroundColor: colors.secondaryContainer,
+                                backgroundColor: colors.secondaryContainer
+                                    .withValues(alpha: .72),
                                 minimumSize: const Size(44, 30),
-                                textStyle: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                textStyle: Theme.of(context)
+                                    .textTheme
+                                    .labelLarge
+                                    ?.copyWith(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                 shape: const StadiumBorder(),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -595,7 +624,13 @@ class _HomeState extends State<Home> {
                           onPressed: locked || pc.history.loading
                               ? null
                               : () => capture(
-                                  () => recognize(context, hint: 'image'),
+                                  () async => (
+                                    text: await recognize(
+                                      context,
+                                      hint: 'image',
+                                    ),
+                                    action: VoiceAction.draft,
+                                  ),
                                 ),
                           icon: recognizing && !voiceMode
                               ? const SizedBox.square(
@@ -696,56 +731,46 @@ class _HomeState extends State<Home> {
         select: locked ? null : (pin) => switchComputer(pin: pin),
         forget: locked ? null : forget,
       );
-      return Scaffold(
+      return GlassScaffold(
         appBar: AppBar(
           centerTitle: false,
           toolbarHeight: 56,
-          titleSpacing: paired ? 8 : 18,
-          shape: Border(
-            bottom: BorderSide(color: colors.outlineVariant, width: .6),
+          titleSpacing: paired ? 14 : 26,
+          flexibleSpace: const SafeArea(
+            bottom: false,
+            child: Glass(
+              margin: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              radius: 26,
+              blur: true,
+              child: SizedBox.expand(),
+            ),
           ),
+          actionsPadding: paired
+              ? EdgeInsets.zero
+              : const EdgeInsets.only(right: 12),
           title: paired
-              ? Row(
-                  children: [
-                    IconButton(
-                      tooltip: '${computerLabel(pc.target!)} · ${pc.status}',
-                      onPressed: () => devices.openDetails(context),
-                      padding: EdgeInsets.zero,
-                      icon: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          const BotAvatar(34),
-                          Positioned(
-                            right: -3,
-                            bottom: -2,
-                            child: Container(
-                              width: 12,
-                              height: 12,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Theme.of(
-                                    context,
-                                  ).scaffoldBackgroundColor,
-                                  width: 2,
-                                ),
-                                color: pc.ready
-                                    ? const Color(0xff32bd64)
-                                    : colors.outline,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: HomeMenu(
-                        page: page,
-                        taskStatus: taskStatus,
-                        onSelect: navigate,
-                      ),
-                    ),
-                  ],
+              ? HomeMenu(
+                  page: page,
+                  taskStatus: taskStatus,
+                  onSelect: navigate,
+                  online: pc.ready,
+                  status: '${computerLabel(pc.target!)} · ${pc.status}',
+                  working: pc.busy && pc.ready && pending == null,
+                  onNew:
+                      !locked &&
+                          !pc.busy &&
+                          attachment == null &&
+                          pc.history.enabled
+                      ? () {
+                          if (pc.turns.isNotEmpty) {
+                            drafts[current] = input.text;
+                            pc.history.fresh();
+                            input.text = drafts['new'] ?? '';
+                          }
+                          navigate(HomePage.conversation);
+                          if (!voiceMode) inputFocus.requestFocus();
+                        }
+                      : null,
                 )
               : const Text(
                   'KKBot',
@@ -756,63 +781,6 @@ class _HomeState extends State<Home> {
                   ),
                 ),
           actions: [
-            if (paired)
-              PopupMenuButton<String>(
-                tooltip: '更多操作',
-                icon: const Icon(Icons.more_horiz_rounded),
-                onSelected: (action) async {
-                  if (pc.target == null) return;
-                  if (action == 'device') {
-                    devices.openDetails(context);
-                  } else if (action == 'live') {
-                    final started = await alerts.startLive();
-                    notice(started ? '锁屏已显示任务阶段' : '无法显示，请检查 iOS 实时活动设置');
-                  } else if (pc.history.enabled &&
-                      !locked &&
-                      attachment == null) {
-                    if (action == 'history') {
-                      await choose();
-                    } else if (action == 'new' &&
-                        !pc.busy &&
-                        pc.turns.isNotEmpty) {
-                      drafts[current] = input.text;
-                      pc.history.fresh();
-                      input.text = drafts['new'] ?? '';
-                    }
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (page == HomePage.conversation &&
-                      pc.history.supported) ...[
-                    PopupMenuItem(
-                      value: 'history',
-                      enabled:
-                          pc.history.enabled && !locked && attachment == null,
-                      child: const Text('历史会话'),
-                    ),
-                    PopupMenuItem(
-                      value: 'new',
-                      enabled:
-                          pc.history.enabled &&
-                          !locked &&
-                          attachment == null &&
-                          !pc.busy &&
-                          pc.turns.isNotEmpty,
-                      child: const Text('新建会话'),
-                    ),
-                  ],
-                  if (page.index <= HomePage.tasks.index &&
-                      pc.ready &&
-                      pc.busy &&
-                      pc.latest?.run != null &&
-                      defaultTargetPlatform == TargetPlatform.iOS)
-                    const PopupMenuItem(
-                      value: 'live',
-                      child: Text('在锁屏显示当前任务'),
-                    ),
-                  const PopupMenuItem(value: 'device', child: Text('设备详情')),
-                ],
-              ),
             if (!paired && pc.target != null && pc.code.isEmpty)
               IconButton(
                 tooltip: '取消配对',
@@ -825,79 +793,119 @@ class _HomeState extends State<Home> {
           child: Reveal(
             key: ValueKey(paired),
             child: paired
-                ? PageView(
-                    controller: pages,
-                    onPageChanged: pageChanged,
+                ? Column(
                     children: [
-                      Column(
-                        children: [
-                          if (pc.history.loading)
-                            const LinearProgressIndicator(),
-                          if (pc.history.error != null) Text(pc.history.error!),
-                          Expanded(
-                            child: pc.turns.isEmpty
-                                ? ChatStart(
-                                    onPrompt: locked || voiceMode
-                                        ? null
-                                        : (prompt) {
-                                            final draft = input.text;
-                                            final text = draft.isEmpty
-                                                ? prompt
-                                                : '$draft\n$prompt';
-                                            if (text.characters.length > 8000) {
-                                              notice('草稿已达到字数上限');
-                                              return;
-                                            }
-                                            input.value = TextEditingValue(
-                                              text: text,
-                                              selection:
-                                                  TextSelection.collapsed(
-                                                    offset: text.length,
-                                                  ),
-                                            );
-                                            inputFocus.requestFocus();
-                                          },
-                                  )
-                                : ListView.builder(
-                                    key: PageStorageKey((
-                                      pc.target?['pin'],
-                                      current,
-                                    )),
-                                    reverse: true,
-                                    keyboardDismissBehavior:
-                                        ScrollViewKeyboardDismissBehavior
-                                            .onDrag,
-                                    padding: const EdgeInsets.all(18),
-                                    itemCount:
-                                        pc.turns.length +
-                                        (pc.history.earlier == null ? 0 : 1),
-                                    itemBuilder: (context, i) {
-                                      if (i == pc.turns.length) {
-                                        return Earlier(pc);
+                      WorkToast(
+                        pc.busy
+                            ? (pc.ready ? pc.latest!.liveStatus : '连接已断开，正在重连…')
+                            : null,
+                      ),
+                      Expanded(
+                        child: PageView(
+                          controller: pages,
+                          onPageChanged: pageChanged,
+                          children: [
+                            devices,
+                            TaskCenter(
+                              pc,
+                              () => navigate(HomePage.conversation),
+                              foreground:
+                                  alerts.foreground && page == HomePage.tasks,
+                              history:
+                                  pc.history.enabled &&
+                                      !locked &&
+                                      attachment == null
+                                  ? choose
+                                  : null,
+                              live:
+                                  pc.ready &&
+                                      pc.busy &&
+                                      pc.latest?.run != null &&
+                                      defaultTargetPlatform ==
+                                          TargetPlatform.iOS
+                                  ? () async {
+                                      final started = await alerts.startLive();
+                                      if (mounted) {
+                                        notice(
+                                          started
+                                              ? '锁屏已显示任务阶段'
+                                              : '无法显示，请检查 iOS 实时活动设置',
+                                        );
                                       }
-                                      final t =
-                                          pc.turns[pc.turns.length - i - 1];
-                                      return TurnView(
-                                        pc,
-                                        t,
-                                        key: ValueKey(t.id),
-                                        onReuse: locked || pc.busy
-                                            ? null
-                                            : reuse,
-                                      );
-                                    },
-                                  ),
-                          ),
-                          composer(context, locked),
-                        ],
+                                    }
+                                  : null,
+                            ),
+                            Column(
+                              children: [
+                                if (pc.history.loading)
+                                  const LinearProgressIndicator(),
+                                if (pc.history.error != null)
+                                  Text(pc.history.error!),
+                                Expanded(
+                                  child: pc.turns.isEmpty
+                                      ? ChatStart(
+                                          onPrompt: locked || voiceMode
+                                              ? null
+                                              : (prompt) {
+                                                  final draft = input.text;
+                                                  final text = draft.isEmpty
+                                                      ? prompt
+                                                      : '$draft\n$prompt';
+                                                  if (text.characters.length >
+                                                      8000) {
+                                                    notice('草稿已达到字数上限');
+                                                    return;
+                                                  }
+                                                  input
+                                                      .value = TextEditingValue(
+                                                    text: text,
+                                                    selection:
+                                                        TextSelection.collapsed(
+                                                          offset: text.length,
+                                                        ),
+                                                  );
+                                                  inputFocus.requestFocus();
+                                                },
+                                        )
+                                      : ListView.builder(
+                                          key: PageStorageKey((
+                                            pc.target?['pin'],
+                                            current,
+                                          )),
+                                          reverse: true,
+                                          keyboardDismissBehavior:
+                                              ScrollViewKeyboardDismissBehavior
+                                                  .onDrag,
+                                          padding: const EdgeInsets.all(18),
+                                          itemCount:
+                                              pc.turns.length +
+                                              (pc.history.earlier == null
+                                                  ? 0
+                                                  : 1),
+                                          itemBuilder: (context, i) {
+                                            if (i == pc.turns.length) {
+                                              return Earlier(pc);
+                                            }
+                                            final t = pc
+                                                .turns[pc.turns.length - i - 1];
+                                            return TurnView(
+                                              pc,
+                                              t,
+                                              key: ValueKey(t.id),
+                                              onReuse: locked || pc.busy
+                                                  ? null
+                                                  : reuse,
+                                            );
+                                          },
+                                        ),
+                                ),
+                                composer(context, locked),
+                              ],
+                            ),
+                            LibraryPage(pc),
+                          ],
+                        ),
                       ),
-                      TaskCenter(
-                        pc,
-                        () => navigate(HomePage.conversation),
-                        foreground: alerts.foreground && page == HomePage.tasks,
-                      ),
-                      LibraryPage(pc),
-                      devices,
                     ],
                   )
                 : Center(
@@ -930,7 +938,7 @@ class _HomeState extends State<Home> {
                             ),
                             const SizedBox(height: 20),
                             if (pc.code.isNotEmpty) ...[
-                              Card(
+                              Glass(
                                 color: colors.secondaryContainer,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(

@@ -1,3 +1,3 @@
-from .main import ArtifactsPlugin
+from .main import ArtifactsPlugin, file_version
 
-__all__ = ['ArtifactsPlugin']
+__all__ = ['ArtifactsPlugin', 'file_version']

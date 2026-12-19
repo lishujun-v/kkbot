@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kkbot_mobile/composer_options.dart';
+import 'package:kkbot_mobile/composer_sheet.dart';
 import 'package:kkbot_mobile/link.dart';
 import 'package:kkbot_mobile/materials.dart';
 import 'package:kkbot_mobile/mobile_ui.dart';
@@ -15,6 +16,12 @@ class _CatalogSpy extends Catalog {
   @override
   Future<Data> read(String op, Data fields) async {
     requests.add(op);
+    if (op == 'run_options') {
+      return {
+        'models': <Data>[],
+        'modes': ['general', 'research', 'code'],
+      };
+    }
     return {'items': <Data>[]};
   }
 }
@@ -83,6 +90,10 @@ void main() {
   ) async {
     final pc = _Desktop()..ready = true;
     addTearDown(pc.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    pc.catalog.allowed.addAll(['run_options', 'workspaces']);
     SendSettings? chosen;
     await tester.pumpWidget(
       MaterialApp(
@@ -90,10 +101,9 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () async {
-                chosen = await showModalBottomSheet<SendSettings>(
-                  context: context,
-                  isScrollControlled: true,
-                  builder: (_) => ComposerSettings(pc, const ComposerOptions()),
+                chosen = await composerSheet<SendSettings>(
+                  context,
+                  (_) => ComposerSettings(pc, const ComposerOptions()),
                 );
               },
               child: const Text('打开'),
@@ -107,20 +117,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final auto = find.widgetWithText(ListTile, '自动模式');
+    final auto = find.widgetWithText(ComposerButton, '自动模式');
     await open();
-    expect(tester.widget<ListTile>(auto).enabled, isFalse);
+    expect(tester.widget<ComposerButton>(auto).action != null, isFalse);
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(chosen?.execution, ExecutionMode.safe);
 
     pc.canAutoRun = true;
     await open();
-    expect(tester.widget<ListTile>(auto).enabled, isTrue);
+    expect(tester.widget<ComposerButton>(auto).action != null, isTrue);
+    expect(
+      tester.getSize(find.byType(ComposerSettings)).height,
+      lessThanOrEqualTo(148),
+    );
+    await tester.tap(find.text('通用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('代码'));
+    await tester.pumpAndSettle();
     await tester.tap(auto);
     await tester.pumpAndSettle();
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(chosen?.execution, ExecutionMode.auto);
+    expect(chosen?.options.mode, 'code');
   });
 }

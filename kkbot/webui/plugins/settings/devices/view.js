@@ -1,4 +1,9 @@
 export const permissionGroups = [
+  ['文件与工作目录', [
+    ['directory', '浏览工作目录', '查看默认工作目录的文件名、大小和子目录。'],
+    ['files', '传输附件和交付物', '上传附件，并下载自己任务回复中的交付文件。'],
+    ['workspace_read', '读取工作目录文件', '在手机上轻点预览、长按保存普通文件。需要同时开启上面两项权限。'],
+  ]],
   ['任务执行', [
     ['approval', '审批自己的任务', '发起询问模式任务，并审批其中的命令。'],
     ['auto_run', '使用自动模式', '自动模式下，工具执行无需逐次审批。'],
@@ -7,11 +12,9 @@ export const permissionGroups = [
     ['workspaces', '选择工作空间', '在默认工作空间内选择子目录执行任务。'],
     ['schedules', '管理定时任务', '查看、创建、修改、删除和执行电脑上的定时任务。'],
   ]],
-  ['知识与文件', [
+  ['知识库', [
     ['knowledge_import', '保存手机笔记', '把手机确认的文字或链接保存到知识库收件箱。'],
     ['knowledge', '检索知识库', '查看各项目的客观知识和关联条目。'],
-    ['directory', '浏览工作目录', '查看默认工作目录的文件名、大小和子目录。'],
-    ['files', '传输附件和交付物', '上传附件，并下载自己任务回复中的交付文件。'],
   ]],
 ];
 
@@ -22,7 +25,7 @@ const phone = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" w
 export const deviceRow = `
   <span class="device-icon">${phone}</span>
   <div class="device-info"><div class="device-row-title"><strong data-name></strong><span class="device-status" data-online></span></div>
-    <p class="device-muted" data-seen></p></div>
+    <p class="device-muted" data-seen></p><p class="device-muted" data-read-status hidden></p></div>
   <button type="button" class="settings-secondary device-action" aria-haspopup="dialog">管理权限 ${icon('chevron-right')}</button>`;
 
 export const template = `

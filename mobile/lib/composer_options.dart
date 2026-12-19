@@ -1,3 +1,4 @@
+import 'composer_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'link.dart';
@@ -43,146 +44,157 @@ class _ComposerSettingsState extends State<ComposerSettings> {
   late List<String>? workspace = workspaces ? widget.initial.workspace : null;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          const ListTile(title: Text('发送设置'), subtitle: Text('执行方式在当前会话内持续生效')),
-          for (final (value, icon, caption) in const [
-            (ExecutionMode.safe, Icons.shield_outlined, '在沙箱内执行'),
-            (ExecutionMode.ask, Icons.lock_outline, '需要授权时暂停并询问'),
-            (ExecutionMode.auto, Icons.bolt_outlined, '按电脑授权自动执行'),
+  Widget build(BuildContext context) {
+    final showModels =
+        models && widget.pc.catalog.allowed.contains('run_options');
+    final showWorkspace =
+        workspaces && widget.pc.catalog.allowed.contains('workspaces');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(switch (execution) {
+                ExecutionMode.safe => '安全 · 在沙箱内执行',
+                ExecutionMode.ask => '授权 · 需要时暂停并询问',
+                ExecutionMode.auto => '自动 · 按电脑授权执行',
+              }, style: Theme.of(context).textTheme.bodySmall),
+            ),
+            TextButton(
+              onPressed: !widget.pc.ready
+                  ? null
+                  : () => Navigator.pop(context, (
+                      options: ComposerOptions(
+                        model: model,
+                        modelName: name,
+                        mode: mode,
+                        workspace: workspace,
+                      ),
+                      execution: execution,
+                    )),
+              child: const Text('完成'),
+            ),
+          ],
+        ),
+        ComposerRow([
+          for (final (value, icon) in const [
+            (ExecutionMode.safe, Icons.shield_outlined),
+            (ExecutionMode.ask, Icons.lock_outline),
+            (ExecutionMode.auto, Icons.bolt_outlined),
           ])
-            ListTile(
-              leading: Icon(icon),
-              title: Text(value.label),
-              subtitle: Text(
-                widget.pc.allowsMode(value) ? caption : '请在电脑的「设置 → 设备互联」中授权',
-              ),
-              enabled: widget.pc.ready && widget.pc.allowsMode(value),
-              trailing: execution == value && widget.pc.allowsMode(value)
-                  ? const Icon(Icons.check)
+            ComposerButton(
+              icon,
+              value.label,
+              widget.pc.ready && widget.pc.allowsMode(value)
+                  ? () => setState(() => execution = value)
                   : null,
-              onTap: () => setState(() => execution = value),
+              selected: execution == value && widget.pc.allowsMode(value),
+              hint: widget.pc.allowsMode(value) ? null : '请在电脑的「设置 → 设备互联」中授权',
             ),
-          if (models || workspaces) const Divider(),
-          if (models && widget.pc.catalog.allowed.contains('run_options'))
-            FutureBuilder<Data>(
-              future: options,
-              builder: (context, state) {
-                if (state.hasError) {
-                  return const ListTile(title: Text('无法读取模型列表，请重新打开'));
-                }
-                final data = state.data;
-                if (data == null) return const LinearProgressIndicator();
-                final rows = List<Data>.from(data['models'] as List);
-                final selected = rows.any((row) => row['id'] == model)
-                    ? model
-                    : null;
-                return Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.memory_outlined),
-                      title: const Text('模型'),
-                      subtitle: Text(
-                        selected == null
-                            ? model == null
-                                  ? '电脑默认'
-                                  : '所选模型已不可用'
-                            : name ?? selected,
-                      ),
-                      onTap: () async {
-                        final choice = await showDialog<String>(
-                          context: context,
-                          builder: (context) => SimpleDialog(
-                            title: const Text('选择模型'),
-                            children: [
-                              SimpleDialogOption(
-                                onPressed: () => Navigator.pop(context, ''),
-                                child: const Text('电脑默认'),
-                              ),
-                              for (final row in rows)
-                                SimpleDialogOption(
-                                  onPressed: () =>
-                                      Navigator.pop(context, row['id']),
-                                  child: Text(
-                                    "${row['name']} · ${row['provider']}",
+        ]),
+        if (showModels || showWorkspace)
+          FutureBuilder<Data>(
+            future: showModels ? options : null,
+            builder: (context, state) {
+              final data = showModels ? state.data : null;
+              final rows = List<Data>.from(data?['models'] as List? ?? []);
+              final selected = rows.any((row) => row['id'] == model)
+                  ? model
+                  : null;
+              final modes = data?['modes'] as List? ?? [];
+              return ComposerRow([
+                if (showModels) ...[
+                  ComposerButton(
+                    Icons.memory_outlined,
+                    state.hasError
+                        ? '读取失败'
+                        : model == null
+                        ? '模型'
+                        : selected == null
+                        ? '不可用'
+                        : name ?? selected,
+                    data == null
+                        ? null
+                        : () async {
+                            final choice = await showDialog<String>(
+                              context: context,
+                              builder: (context) => SimpleDialog(
+                                title: const Text('选择模型'),
+                                children: [
+                                  SimpleDialogOption(
+                                    onPressed: () => Navigator.pop(context, ''),
+                                    child: const Text('电脑默认'),
                                   ),
-                                ),
-                            ],
+                                  for (final row in rows)
+                                    SimpleDialogOption(
+                                      onPressed: () =>
+                                          Navigator.pop(context, row['id']),
+                                      child: Text(
+                                        "${row['name']} · ${row['provider']}",
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                            if (mounted && choice != null) {
+                              setState(() {
+                                model = choice.isEmpty ? null : choice;
+                                name = rows
+                                    .where((row) => row['id'] == choice)
+                                    .firstOrNull?['name'];
+                              });
+                            }
+                          },
+                    hint: state.hasError
+                        ? '无法读取模型列表，请重新打开'
+                        : name ?? '模型 · 电脑默认',
+                  ),
+                  MenuAnchor(
+                    menuChildren: [
+                      for (final (id, label) in [
+                        ('general', '通用'),
+                        ('research', '调研'),
+                        ('code', '代码'),
+                      ])
+                        if (modes.contains(id))
+                          MenuItemButton(
+                            onPressed: () => setState(
+                              () => mode = id == 'general' ? null : id,
+                            ),
+                            child: Text(label),
                           ),
-                        );
-                        if (mounted && choice != null) {
-                          setState(() {
-                            model = choice.isEmpty ? null : choice;
-                            name = rows
-                                .where((row) => row['id'] == choice)
-                                .firstOrNull?['name'];
-                          });
-                        }
-                      },
+                    ],
+                    builder: (_, controller, _) => ComposerButton(
+                      Icons.tune,
+                      ComposerOptions(mode: mode).modeLabel,
+                      modes.isEmpty ? null : () => controller.open(),
+                      hint: '工作模式',
                     ),
-                    ListTile(
-                      leading: const Icon(Icons.tune),
-                      title: const Text('工作模式'),
-                      trailing: DropdownButton<String>(
-                        value:
-                            (data['modes'] as List).contains(mode ?? 'general')
-                            ? mode ?? 'general'
-                            : null,
-                        items: [
-                          for (final (id, label) in [
-                            ('general', '通用'),
-                            ('research', '调研'),
-                            ('code', '代码'),
-                          ])
-                            if ((data['modes'] as List).contains(id))
-                              DropdownMenuItem(value: id, child: Text(label)),
-                        ],
-                        onChanged: (value) => setState(
-                          () => mode = value == 'general' ? null : value,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          if (workspaces && widget.pc.catalog.allowed.contains('workspaces'))
-            ListTile(
-              leading: const Icon(Icons.folder_open),
-              title: const Text('工作空间'),
-              subtitle: Text(workspace?.join('/') ?? '默认工作目录'),
-              onTap: () async {
-                final path = await showDialog<List<String>>(
-                  context: context,
-                  builder: (_) => _WorkspacePicker(widget.pc),
-                );
-                if (mounted && path != null) {
-                  setState(() => workspace = path.isEmpty ? null : path);
-                }
-              },
-            ),
-          FilledButton(
-            onPressed: !widget.pc.ready
-                ? null
-                : () => Navigator.pop(context, (
-                    options: ComposerOptions(
-                      model: model,
-                      modelName: name,
-                      mode: mode,
-                      workspace: workspace,
-                    ),
-                    execution: execution,
-                  )),
-            child: const Text('完成'),
+                  ),
+                ],
+                if (showWorkspace)
+                  ComposerButton(
+                    Icons.folder_open,
+                    workspace?.lastOrNull ?? '工作空间',
+                    () async {
+                      final path = await showDialog<List<String>>(
+                        context: context,
+                        builder: (_) => _WorkspacePicker(widget.pc),
+                      );
+                      if (mounted && path != null) {
+                        setState(() => workspace = path.isEmpty ? null : path);
+                      }
+                    },
+                    hint: workspace?.join('/') ?? '默认工作目录',
+                  ),
+              ]);
+            },
           ),
-        ],
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
 class _WorkspacePicker extends StatefulWidget {

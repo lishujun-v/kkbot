@@ -9,6 +9,7 @@ class Catalog {
   void configure(Data ready) {
     for (final op in [
       'directory',
+      'workspace_read',
       'knowledge',
       'tasks',
       'schedules',

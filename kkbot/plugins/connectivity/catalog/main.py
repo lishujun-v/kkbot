@@ -1,5 +1,6 @@
 """Mobile resource operations gated by device permissions."""
 import asyncio
+import hashlib
 import heapq
 import os
 import re
@@ -7,6 +8,7 @@ import sqlite3
 import stat
 
 from ...agent.context.memory.knowledge import MAX_CONTENT
+from ...artifacts import file_version
 from ...base import BuiltinPlugin
 from ...materials import MATERIALS
 from ...scheduler import SCHEDULER
@@ -21,6 +23,10 @@ def visible(name):
     return (isinstance(name, str) and name and name.isprintable() and not name.startswith('.')
             and name.casefold() != 'sessions' and '/' not in name and '\\' not in name
             and len(name.encode()) <= 255)
+
+
+def version_token(version):
+    return hashlib.sha256(version.encode()).hexdigest()
 
 
 def directory(root, parts, after, *, folders_only=False):
@@ -44,7 +50,10 @@ def directory(root, parts, after, *, folders_only=False):
                 except OSError:
                     continue
                 if stat.S_ISDIR(info.st_mode) or (not folders_only and stat.S_ISREG(info.st_mode)):
-                    yield dict(name=row.name, folder=stat.S_ISDIR(info.st_mode), size=info.st_size)
+                    item = dict(name=row.name, folder=stat.S_ISDIR(info.st_mode), size=info.st_size)
+                    if not item['folder'] and info.st_nlink == 1:
+                        item['revision'] = version_token(file_version(info))
+                    yield item
 
         with os.scandir(fd) as rows:
             page = heapq.nsmallest(41, entries(rows), key=lambda item: item['name'])

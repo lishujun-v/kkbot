@@ -10,6 +10,7 @@
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --config builder.json --publish never",
     "dist:linux": "tsc && uv run --managed-python --no-project --python 3.11 python ../packaging/runtime.py --linux-x64 && node linux.cjs",
+    "dist:win": "tsc && uv run --managed-python --no-project --python 3.11 python ../packaging/runtime.py --linux-x64 && node windows.cjs",
     "smoke": "node smoke.cjs"
   },
   "devDependencies": {

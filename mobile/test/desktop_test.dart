@@ -101,6 +101,18 @@ void main() {
         }),
         throwsStateError,
       );
+      final folder = await pc.catalog.read('directory', {
+        'parts': ['测试'],
+      });
+      final revision = folder['items'].single['revision'];
+      expect(
+        utf8.decode(await pc.files.workspace(['测试', '说明.md'], revision)),
+        'example',
+      );
+      await expectLater(
+        pc.files.workspace(['测试', '说明.md'], 'old'),
+        throwsA(isA<FileChanged>()),
+      );
       final option = await pc.catalog.read('run_options', {});
       expect(option['models'].single['id'], 'selected');
       final folders = await pc.catalog.read('workspaces', {});

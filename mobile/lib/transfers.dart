@@ -1,5 +1,7 @@
 part of 'link.dart';
 
+class FileChanged implements Exception {}
+
 class Transfers {
   Transfers(this.pc);
   final Computer pc;
@@ -31,6 +33,7 @@ class Transfers {
     try {
       pc._send({'type': 'file', 'op': op, 'id': _id, ...fields});
       final reply = await pending.future.timeout(const Duration(seconds: 20));
+      if (reply['reason'] == 'changed') throw FileChanged();
       if (reply['error'] == true) throw StateError('file unavailable');
       return reply;
     } finally {
@@ -82,28 +85,32 @@ class Transfers {
     return (reply['items'] as List).cast<Data>();
   });
 
-  Future<Uint8List> download(String message, String file) => _transfer(
-    () async {
-      final reply = await _request('open', {'message': message, 'file': file});
-      final int size = reply['size'];
-      if (size < 0 || size > limit) throw StateError('invalid size');
-      final result = BytesBuilder(copy: false);
-      final clock = Stopwatch()..start();
-      while (result.length < size) {
-        final part = await _request('get', {'offset': result.length});
-        final bytes = base64Decode(part['data']);
-        if (bytes.length != min(chunk, size - result.length)) {
-          throw StateError('invalid chunk');
-        }
-        result.add(bytes);
-        await _advance(result.length, size, clock);
+  Future<Uint8List> download(String message, String file) =>
+      _download('open', {'message': message, 'file': file});
+
+  Future<Uint8List> workspace(List<String> parts, String revision) =>
+      _download('workspace', {'parts': parts, 'revision': revision});
+
+  Future<Uint8List> _download(String op, Data fields) => _transfer(() async {
+    final reply = await _request(op, fields);
+    final int size = reply['size'];
+    if (size < 0 || size > limit) throw StateError('invalid size');
+    final result = BytesBuilder(copy: false);
+    final clock = Stopwatch()..start();
+    while (result.length < size) {
+      final part = await _request('get', {'offset': result.length});
+      final bytes = base64Decode(part['data']);
+      if (bytes.length != min(chunk, size - result.length)) {
+        throw StateError('invalid chunk');
       }
-      await _request('clear');
-      final bytes = result.takeBytes();
-      if (sha256.convert(bytes).toString() != reply['digest']) {
-        throw StateError('invalid digest');
-      }
-      return bytes;
-    },
-  );
+      result.add(bytes);
+      await _advance(result.length, size, clock);
+    }
+    await _request('clear');
+    final bytes = result.takeBytes();
+    if (sha256.convert(bytes).toString() != reply['digest']) {
+      throw StateError('invalid digest');
+    }
+    return bytes;
+  });
 }
